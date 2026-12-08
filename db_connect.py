@@ -1,0 +1,108 @@
+"""Mô-đun kết nối tới cơ sở dữ liệu JollibeeDB trên Microsoft SQL Server.
+
+Thông tin đăng nhập (DB_HOST, DB_NAME, DB_USER, DB_PASS) được nạp từ tệp .env
+nhằm tránh ghi cứng mật khẩu trong mã nguồn.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pyodbc
+from dotenv import load_dotenv
+
+# Nạp biến môi trường từ tệp .env nằm cùng thư mục dự án
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+PREFERRED_DRIVERS = (
+    "ODBC Driver 18 for SQL Server",
+    "ODBC Driver 17 for SQL Server",
+    "SQL Server",
+)
+
+
+def _resolve_odbc_driver() -> str:
+    """Lấy ODBC Driver từ .env hoặc tự động chọn driver SQL Server khả dụng."""
+    configured = os.getenv("DB_DRIVER", "").strip()
+    installed = pyodbc.drivers()
+
+    if configured:
+        if configured in installed:
+            return configured
+        raise RuntimeError(
+            f"Không tìm thấy ODBC Driver '{configured}'. "
+            f"Các driver hiện có: {', '.join(installed) or 'không có'}."
+        )
+
+    for driver in PREFERRED_DRIVERS:
+        if driver in installed:
+            return driver
+
+    raise RuntimeError(
+        "Không tìm thấy ODBC Driver cho SQL Server. "
+        "Vui lòng cài đặt 'ODBC Driver 17/18 for SQL Server'."
+    )
+
+
+def _build_connection_string() -> str:
+    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env."""
+    host = os.getenv("DB_HOST", "").strip()
+    database = os.getenv("DB_NAME", "JollibeeDB").strip()
+    user = os.getenv("DB_USER", "").strip()
+    password = os.getenv("DB_PASS", "")
+    trust_cert = os.getenv("DB_TRUST_CERT", "yes").strip().lower()
+
+    missing = [
+        name
+        for name, value in (
+            ("DB_HOST", host),
+            ("DB_NAME", database),
+            ("DB_USER", user),
+            ("DB_PASS", password),
+        )
+        if not value
+    ]
+    if missing:
+        raise ValueError(
+            "Thiếu biến môi trường bắt buộc trong tệp .env: "
+            + ", ".join(missing)
+        )
+
+    driver = _resolve_odbc_driver()
+    trust_flag = "yes" if trust_cert in ("yes", "true", "1") else "no"
+
+    return (
+        f"DRIVER={{{driver}}};"
+        f"SERVER={host};"
+        f"DATABASE={database};"
+        f"UID={user};"
+        f"PWD={password};"
+        f"Encrypt=yes;"
+        f"TrustServerCertificate={trust_flag};"
+    )
+
+
+def get_connection(timeout: int = 10) -> pyodbc.Connection:
+    """Tạo và trả về kết nối pyodbc tới cơ sở dữ liệu JollibeeDB."""
+    conn_str = _build_connection_string()
+    return pyodbc.connect(conn_str, timeout=timeout)
+
+
+def test_connection() -> None:
+    """Kiểm tra kết nối tới JollibeeDB và in thông tin cơ bản (không lộ mật khẩu)."""
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT DB_NAME() AS CurrentDB, COUNT(*) AS TableCount FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = ?;", ("BASE TABLE",))
+            row = cursor.fetchone()
+            print(f"Kết nối thành công tới CSDL: {row.CurrentDB} ({row.TableCount} bảng).")
+
+
+if __name__ == "__main__":
+    try:
+        test_connection()
+    except (ValueError, RuntimeError) as exc:
+        print(f"Lỗi cấu hình: {exc}")
+    except pyodbc.Error as exc:
+        print(f"Lỗi kết nối SQL Server: {exc}")

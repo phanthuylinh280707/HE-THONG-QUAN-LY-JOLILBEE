@@ -1,0 +1,18 @@
+# Biến môi trường chứa thông tin nhạy cảm (KHÔNG commit lên Git)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Node.js
+node_modules/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
