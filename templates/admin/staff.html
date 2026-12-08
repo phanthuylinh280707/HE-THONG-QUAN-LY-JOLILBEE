@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Nhân sự &amp; Chức vụ — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-people-fill text-danger"></i> Quản lý Nhân sự &amp; Phân quyền Chức vụ</h2>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <h5 class="fw-bold text-danger mb-3">Thêm nhân viên mới (NHANVIEN)</h5>
+    <div class="row g-2">
+        <div class="col-md-3"><label class="form-label small">Họ tên *</label><input type="text" name="ho_ten" class="form-control" required></div>
+        <div class="col-md-2"><label class="form-label small">Ngày sinh *</label><input type="date" name="ngay_sinh" class="form-control" required></div>
+        <div class="col-md-1"><label class="form-label small">Giới tính</label><select name="gioi_tinh" class="form-select"><option>Nam</option><option>Nữ</option></select></div>
+        <div class="col-md-2"><label class="form-label small">Số ĐT *</label><input type="text" name="sdt" class="form-control" required></div>
+        <div class="col-md-2"><label class="form-label small">CCCD (12 số) *</label><input type="text" name="so_cccd" class="form-control" minlength="12" maxlength="12" required></div>
+        <div class="col-md-2"><label class="form-label small">Ngày vào làm *</label><input type="date" name="ngay_vao_lam" class="form-control" required></div>
+        <div class="col-md-4"><label class="form-label small">Địa chỉ *</label><input type="text" name="dia_chi" class="form-control" required></div>
+        <div class="col-md-3">
+            <label class="form-label small">Chức vụ *</label>
+            <select name="ma_chuc_vu" class="form-select">{% for r in roles %}<option value="{{ r.MaChucVu }}">{{ r.TenChucVu }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-2"><label class="form-label small">Tên đăng nhập *</label><input type="text" name="ten_dang_nhap" class="form-control" required></div>
+        <div class="col-md-3"><label class="form-label small">Mật khẩu ban đầu (bcrypt) *</label><input type="password" name="mat_khau" class="form-control" minlength="6" required></div>
+    </div>
+    <div class="text-end mt-3"><button class="btn btn-jb" type="submit">Thêm nhân viên</button></div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr><th>Mã</th><th>Họ tên / Tài khoản</th><th>SĐT / CCCD</th><th>Địa chỉ</th><th>Chức vụ</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr>
+            </thead>
+            <tbody>
+                {% for nv in employees %}
+                <tr>
+                    <td>#{{ nv.MaNhanVien }}</td>
+                    <td colspan="4">
+                        <form method="post" action="{{ url_for('admin.update_staff', emp_id=nv.MaNhanVien) }}" class="row g-1 align-items-center">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <div class="col-md-3">
+                                <input type="text" name="ho_ten" class="form-control form-control-sm fw-semibold" value="{{ nv.HoTen }}" required>
+                                <div class="text-muted"><code>{{ nv.TenDangNhap }}</code> · {{ nv.SoCCCD }}</div>
+                            </div>
+                            <div class="col-md-2"><input type="text" name="sdt" class="form-control form-control-sm" value="{{ nv.SoDienThoai }}" required></div>
+                            <div class="col-md-4"><input type="text" name="dia_chi" class="form-control form-control-sm" value="{{ nv.DiaChi }}" required></div>
+                            <div class="col-md-2">
+                                <select name="ma_chuc_vu" class="form-select form-select-sm">
+                                    {% for r in roles %}<option value="{{ r.MaChucVu }}" {% if r.MaChucVu == nv.MaChucVu %}selected{% endif %}>{{ r.TenChucVu }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-1"><button class="btn btn-outline-primary btn-sm" type="submit" title="Lưu"><i class="bi bi-save"></i></button></div>
+                        </form>
+                    </td>
+                    <td><span class="badge bg-{{ nv.TrangThai|badge }}">{{ nv.TrangThai }}</span></td>
+                    <td class="text-end">
+                        <form method="post" action="{{ url_for('admin.toggle_staff', emp_id=nv.MaNhanVien) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-sm {{ 'btn-outline-danger' if nv.TrangThai == 'Đang làm việc' else 'btn-outline-success' }}" type="submit">
+                                {{ 'Nghỉ việc' if nv.TrangThai == 'Đang làm việc' else 'Kích hoạt' }}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-header bg-white fw-bold">Danh mục chức vụ &amp; phạm vi quyền hạn (CHUCVU)</div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light"><tr><th>Mã</th><th>Chức vụ</th><th>Mô tả quyền hạn</th></tr></thead>
+            <tbody>{% for r in roles %}<tr><td>{{ r.MaChucVu }}</td><td class="fw-semibold">{{ r.TenChucVu }}</td><td class="text-muted">{{ r.MoTaQuyen }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

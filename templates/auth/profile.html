@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Hồ sơ nhân viên — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-person-vcard text-danger"></i> Thông tin cá nhân</div>
+            <div class="card-body">
+                {% if detail %}
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Họ tên</dt><dd class="col-sm-8 fw-semibold">{{ detail.HoTen }}</dd>
+                    <dt class="col-sm-4">Chức vụ</dt><dd class="col-sm-8"><span class="badge bg-danger">{{ detail.TenChucVu }}</span></dd>
+                    <dt class="col-sm-4">Quyền hạn</dt><dd class="col-sm-8 small text-muted">{{ detail.MoTaQuyen }}</dd>
+                    <dt class="col-sm-4">Tên đăng nhập</dt><dd class="col-sm-8"><code>{{ detail.TenDangNhap }}</code></dd>
+                    <dt class="col-sm-4">Số điện thoại</dt><dd class="col-sm-8">{{ detail.SoDienThoai }}</dd>
+                    <dt class="col-sm-4">Địa chỉ</dt><dd class="col-sm-8">{{ detail.DiaChi }}</dd>
+                    <dt class="col-sm-4">Ngày vào làm</dt><dd class="col-sm-8">{{ detail.NgayVaoLam|d }}</dd>
+                    <dt class="col-sm-4">Trạng thái</dt><dd class="col-sm-8"><span class="badge bg-{{ detail.TrangThai|badge }}">{{ detail.TrangThai }}</span></dd>
+                </dl>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-key text-danger"></i> Đổi mật khẩu (Băm bcrypt)</div>
+            <div class="card-body">
+                <form method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label">Mật khẩu hiện tại</label>
+                        <input type="password" name="old_password" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+                        <input type="password" name="new_password" class="form-control" minlength="6" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nhập lại mật khẩu mới</label>
+                        <input type="password" name="confirm_password" class="form-control" minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-jb"><i class="bi bi-check-lg"></i> Cập nhật mật khẩu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

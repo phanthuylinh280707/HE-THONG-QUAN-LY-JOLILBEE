@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Lập hóa đơn cho đơn #{{ order.MaDonHang }} — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-receipt-cutoff text-danger"></i> Lập hóa đơn &amp; Thanh toán — Đơn #{{ order.MaDonHang }}</h2>
+    <a href="{{ url_for('order.order_detail', order_id=order.MaDonHang) }}" class="btn btn-outline-secondary btn-sm">Quay lại đơn hàng</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white fw-bold">Chi tiết đơn hàng #{{ order.MaDonHang }}</div>
+            <div class="table-responsive">
+                <table class="table mb-0">
+                    <thead class="table-light"><tr><th>STT</th><th>Món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th></tr></thead>
+                    <tbody>
+                        {% for ct in order.ChiTiet %}
+                        <tr>
+                            <td>{{ ct.STT }}</td>
+                            <td>{{ ct.TenMon }}</td>
+                            <td class="text-center">{{ ct.SoLuong }}</td>
+                            <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
+                            <td class="text-end fw-semibold">{{ ct.ThanhTien|vnd }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr><th colspan="4" class="text-end">Tổng tiền hàng:</th><th class="text-end text-danger fs-5">{{ order.TamTinh|vnd }}</th></tr>
+                        {% if order.GiaoHang %}
+                        <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ order.GiaoHang.PhiGiaoHang|vnd }}</th></tr>
+                        {% endif %}
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-danger text-white fw-bold">Xác nhận lập hóa đơn (sp_LapHoaDon)</div>
+            <div class="card-body">
+                {% if order.TenHang %}
+                <div class="alert alert-success py-2 small">
+                    <i class="bi bi-award-fill"></i> Khách thành viên <strong>{{ order.TenKhachHang }}</strong> — Hạng <strong>{{ order.TenHang }}</strong> (tự động ưu đãi <strong>{{ order.TyLeUuDai }}%</strong> và cộng điểm sau khi thanh toán thành công).
+                </div>
+                {% endif %}
+                <form method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chương trình khuyến mãi hóa đơn (tùy chọn)</label>
+                        <select name="ma_km" class="form-select">
+                            <option value="">-- Không áp dụng khuyến mãi --</option>
+                            {% for km in promos %}
+                            <option value="{{ km.MaKM }}">
+                                #{{ km.MaKM }}: {{ km.TenKM }} ({{ km.MucUuDai|num }}{{ km.DonViUuDai }}
+                                {% if km.GiaTriDonToiThieu %}, đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">Thủ tục <code>sp_LapHoaDon</code> sẽ tự kiểm tra điều kiện thời gian &amp; giá trị tối thiểu.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Phương thức thanh toán</label>
+                        <select name="phuong_thuc" class="form-select" required>
+                            {% for pm in payment_methods %}
+                            <option value="{{ pm }}">{{ pm }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mã tham chiếu giao dịch (QR / POS / Ví / Đối tác)</label>
+                        <input type="text" name="ma_tham_chieu" class="form-control" placeholder="Ví dụ: QR2611250001, MOMO..., GRAB-...">
+                    </div>
+                    <button type="submit" class="btn btn-jb w-100 py-2">
+                        <i class="bi bi-check2-circle"></i> Lập hóa đơn &amp; Ghi nhận thanh toán
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

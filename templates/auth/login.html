@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập nhân viên — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-md-5 col-lg-4">
+        <div class="card border-0 shadow rounded-4">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <i class="bi bi-shield-lock-fill text-danger fs-1"></i>
+                    <h4 class="fw-bold mt-2">Cổng Nhân viên Jollibee</h4>
+                    <p class="text-muted small mb-0">Đăng nhập bằng tài khoản nội bộ theo chức vụ</p>
+                </div>
+                <form method="post" action="{{ url_for('auth.login', next=request.args.get('next', '')) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Tên đăng nhập</label>
+                        <input type="text" name="username" class="form-control" value="{{ username }}" required autofocus placeholder="Ví dụ: nv01">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mật khẩu</label>
+                        <input type="password" name="password" class="form-control" required placeholder="Nhập mật khẩu">
+                    </div>
+                    <button type="submit" class="btn btn-jb w-100 py-2">
+                        <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
+                    </button>
+                </form>
+                <div class="mt-4 p-3 bg-light rounded-3 small">
+                    <div class="fw-semibold text-danger mb-1"><i class="bi bi-info-circle"></i> Tài khoản mẫu theo tiểu luận:</div>
+                    <ul class="mb-0 ps-3">
+                        <li><code>nv01</code> — Quản lý</li>
+                        <li><code>nv02</code> — Thu ngân</li>
+                        <li><code>nv04</code> — Phục vụ</li>
+                        <li><code>nv06</code> — Nhân viên bếp</li>
+                        <li><code>nv08</code> — Nhân viên kho</li>
+                        <li><code>nv09</code> — Nhân viên giao hàng</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

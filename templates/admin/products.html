@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Sản phẩm &amp; Loại món — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-box2-heart text-danger"></i> Quản lý Loại sản phẩm &amp; Sản phẩm</h2>
+<div class="alert alert-light border small mb-4">
+    <i class="bi bi-shield-check text-success"></i> Nguyên tắc bảo toàn dữ liệu lịch sử: <strong>Không xóa vật lý</strong> sản phẩm đã phát sinh giao dịch; chỉ chuyển trạng thái giữa <code>Đang bán</code> và <code>Ngừng bán</code>. Thay đổi giá mới không làm sai lệch đơn giá hóa đơn cũ.
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Thêm loại sản phẩm -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Thêm loại sản phẩm (LOAISP)</div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('admin.create_category') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-2"><input type="text" name="ten_loai_sp" class="form-control" placeholder="Tên nhóm món *" required></div>
+                    <div class="mb-2"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả nhóm"></div>
+                    <button class="btn btn-outline-danger btn-sm w-100" type="submit">Thêm loại món</button>
+                </form>
+                <hr>
+                <div class="small fw-semibold mb-1">Hiện có ({{ categories|length }} nhóm):</div>
+                <div class="d-flex flex-wrap gap-1">
+                    {% for c in categories %}<span class="badge bg-light text-dark border">{{ c.TenLoaiSP }}</span>{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thêm sản phẩm -->
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-danger text-white fw-bold">Thêm sản phẩm mới (SANPHAM)</div>
+            <div class="card-body">
+                <form method="post" class="row g-2">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-5"><label class="form-label small">Tên sản phẩm *</label><input type="text" name="ten_sp" class="form-control" required></div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Loại sản phẩm *</label>
+                        <select name="ma_loai_sp" class="form-select" required>
+                            {% for c in categories %}<option value="{{ c.MaLoaiSP }}">{{ c.TenLoaiSP }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2"><label class="form-label small">Đơn vị tính *</label><input type="text" name="don_vi_tinh" class="form-control" placeholder="phần/ly/cái" required></div>
+                    <div class="col-md-2"><label class="form-label small">Đơn giá (đ) *</label><input type="number" name="don_gia" class="form-control" min="0" required></div>
+                    <div class="col-md-6"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả sản phẩm"></div>
+                    <div class="col-md-4"><input type="text" name="hinh_anh" class="form-control" placeholder="Đường dẫn ảnh (VD: /images/sp21.jpg)"></div>
+                    <div class="col-md-2"><button class="btn btn-jb w-100" type="submit">Thêm SP</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Danh sách sản phẩm -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Mã</th><th>Tên sản phẩm</th><th>Loại</th><th>ĐVT</th><th>Đơn giá</th><th>Trạng thái</th><th class="text-end">Cập nhật / Đổi trạng thái</th></tr>
+            </thead>
+            <tbody>
+                {% for sp in products %}
+                <tr>
+                    <td>#{{ sp.MaSP }}</td>
+                    <td colspan="4">
+                        <form method="post" action="{{ url_for('admin.update_product', sp_id=sp.MaSP) }}" class="row g-1 align-items-center">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="mo_ta" value="{{ sp.MoTa or '' }}">
+                            <input type="hidden" name="hinh_anh" value="{{ sp.HinhAnh or '' }}">
+                            <div class="col-md-4"><input type="text" name="ten_sp" class="form-control form-control-sm fw-semibold" value="{{ sp.TenSP }}" required></div>
+                            <div class="col-md-3">
+                                <select name="ma_loai_sp" class="form-select form-select-sm">
+                                    {% for c in categories %}<option value="{{ c.MaLoaiSP }}" {% if c.MaLoaiSP == sp.MaLoaiSP %}selected{% endif %}>{{ c.TenLoaiSP }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-2"><input type="text" name="don_vi_tinh" class="form-control form-control-sm" value="{{ sp.DonViTinh }}" required></div>
+                            <div class="col-md-2"><input type="number" name="don_gia" class="form-control form-control-sm text-end" value="{{ sp.DonGia }}" min="0" required></div>
+                            <div class="col-md-1"><button class="btn btn-outline-primary btn-sm" type="submit" title="Lưu"><i class="bi bi-save"></i></button></div>
+                        </form>
+                    </td>
+                    <td><span class="badge bg-{{ sp.TrangThai|badge }}">{{ sp.TrangThai }}</span></td>
+                    <td class="text-end">
+                        <form method="post" action="{{ url_for('admin.toggle_product', sp_id=sp.MaSP) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm {{ 'btn-outline-danger' if sp.TrangThai == 'Đang bán' else 'btn-outline-success' }}">
+                                {{ 'Ngừng bán' if sp.TrangThai == 'Đang bán' else 'Mở bán lại' }}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

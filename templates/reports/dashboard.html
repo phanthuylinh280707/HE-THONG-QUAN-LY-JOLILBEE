@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Dashboard &amp; Báo cáo — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-bar-chart-line-fill text-danger"></i> Dashboard Thống kê &amp; Báo cáo</h2>
+        <div class="text-muted small">Số liệu truy vấn trực tiếp từ SQL Server (<code>sp_ThongKeDoanhThu</code>, <code>vw_DoanhThuNgay</code>, <code>vw_TonKhoTheoLo</code>)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('report.export_excel', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-excel"></i> Xuất Excel (.xlsx)
+        </a>
+        <a href="{{ url_for('report.export_pdf', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="btn btn-danger btn-sm">
+            <i class="bi bi-file-earmark-pdf"></i> Xuất PDF (.pdf)
+        </a>
+    </div>
+</div>
+
+<!-- Bộ lọc khoảng thời gian -->
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label small fw-semibold">Từ ngày</label><input type="date" name="tu_ngay" value="{{ tu_ngay }}" class="form-control"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Đến ngày</label><input type="date" name="den_ngay" value="{{ den_ngay }}" class="form-control"></div>
+        <div class="col-md-3"><label class="form-label small fw-semibold">Ngày mốc cảnh báo kho</label><input type="date" name="alert_date" value="{{ alert_date }}" class="form-control"></div>
+        <div class="col-md-3"><button type="submit" class="btn btn-jb w-100"><i class="bi bi-funnel"></i> Xem thống kê</button></div>
+    </div>
+</form>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-danger">
+            <div class="small text-muted">Doanh thu kỳ báo cáo</div>
+            <div class="fs-4 fw-bold text-danger">{{ period_totals.DoanhThu|vnd }}</div>
+            <div class="small text-muted">{{ period_totals.SoHoaDon }} hóa đơn</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-warning">
+            <div class="small text-muted">Đơn đang xử lý / Phiếu nhập chờ duyệt</div>
+            <div class="fs-4 fw-bold">{{ kpis.DonDangXuLy or 0 }} <span class="fs-6 text-muted">/ {{ kpis.PhieuNhapChoDuyet or 0 }} PN</span></div>
+            <div class="small text-muted">{{ kpis.ThanhToanChoDoiSoat or 0 }} giao dịch chờ đối soát</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-success">
+            <div class="small text-muted">Tổng doanh thu toàn hệ thống</div>
+            <div class="fs-4 fw-bold text-success">{{ (kpis.TongDoanhThu or 0)|vnd }}</div>
+            <div class="small text-muted">{{ kpis.TongHoaDon or 0 }} hóa đơn · {{ kpis.TongKhachHang or 0 }} khách</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-primary">
+            <div class="small text-muted">Phản hồi chưa xử lý / Cảnh báo kho</div>
+            <div class="fs-4 fw-bold text-primary">{{ kpis.PhanHoiChuaXong or 0 }} <span class="fs-6 text-danger">/ {{ low_alerts|length + expiring_lots|length }} kho</span></div>
+            <div class="small text-muted">{{ low_alerts|length }} tồn thấp · {{ expiring_lots|length }} sắp hết hạn</div>
+        </div>
+    </div>
+</div>
+
+<!-- Biểu đồ -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Doanh thu theo ngày ({{ tu_ngay }} – {{ den_ngay }})</div>
+            <div class="card-body">
+                <canvas id="revenueDayChart" height="115"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Tỷ trọng theo kênh đặt hàng</div>
+            <div class="card-body d-flex align-items-center justify-content-center">
+                <canvas id="revenueChannelChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng doanh thu chi tiết & Top 5 món bán chạy -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">Chi tiết doanh thu theo ngày (sp_ThongKeDoanhThu)</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light"><tr><th>Ngày</th><th class="text-center">Số HĐ</th><th class="text-end">Tiền hàng</th><th class="text-end">Giảm giá</th><th class="text-end">Phí giao</th><th class="text-end">Doanh thu</th></tr></thead>
+                    <tbody>
+                        {% for d in by_day %}
+                        <tr>
+                            <td class="fw-semibold">{{ d.Ngay|d }}</td>
+                            <td class="text-center">{{ d.SoHoaDon }}</td>
+                            <td class="text-end">{{ d.TongTienHang|vnd }}</td>
+                            <td class="text-end text-success">-{{ d.TongGiamGia|vnd }}</td>
+                            <td class="text-end">{{ d.TongPhiGiao|vnd }}</td>
+                            <td class="text-end fw-bold text-danger">{{ d.DoanhThu|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="text-center text-muted py-3">Không có dữ liệu hóa đơn trong khoảng ngày này.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-warning fw-bold">
+                        <tr>
+                            <td>TỔNG CỘNG</td>
+                            <td class="text-center">{{ period_totals.SoHoaDon }}</td>
+                            <td class="text-end">{{ period_totals.TongTienHang|vnd }}</td>
+                            <td class="text-end">-{{ period_totals.TongGiamGia|vnd }}</td>
+                            <td class="text-end">{{ period_totals.TongPhiGiao|vnd }}</td>
+                            <td class="text-end text-danger">{{ period_totals.DoanhThu|vnd }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">Top 5 sản phẩm bán chạy nhất</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light"><tr><th>#</th><th>Sản phẩm</th><th class="text-center">SL bán</th><th class="text-end">Doanh thu</th></tr></thead>
+                    <tbody>
+                        {% for p in top_products %}
+                        <tr>
+                            <td class="fw-bold text-danger">{{ loop.index }}</td>
+                            <td><strong>{{ p.TenSP }}</strong><div class="text-muted">{{ p.TenLoaiSP }}</div></td>
+                            <td class="text-center fw-bold">{{ p.TongSoLuong }}</td>
+                            <td class="text-end fw-semibold">{{ p.DoanhThu|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Chưa có dữ liệu bán hàng.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cảnh báo kho -->
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-danger border-opacity-50 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-danger text-white fw-bold">Cảnh báo tồn kho dưới mức tối thiểu ({{ low_alerts|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 small">
+                    <thead class="table-light"><tr><th>Nguyên liệu</th><th class="text-end">Tồn tối thiểu</th><th class="text-end">Tồn hiện tại</th></tr></thead>
+                    <tbody>
+                        {% for a in low_alerts %}
+                        <tr class="table-danger"><td>{{ a.TenNL }}</td><td class="text-end">{{ a.TonToiThieu|num }} {{ a.DonViTinh }}</td><td class="text-end fw-bold text-danger">{{ a.TonHienTai|num }} {{ a.DonViTinh }}</td></tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-success text-center py-3">Không có nguyên liệu dưới mức tồn tối thiểu.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-warning shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-warning text-dark fw-bold">Cảnh báo lô sắp hết hạn trong 7 ngày ({{ expiring_lots|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 small">
+                    <thead class="table-light"><tr><th>Lô</th><th>Nguyên liệu</th><th>HSD</th><th class="text-end">Còn lại</th><th class="text-end">Số ngày</th></tr></thead>
+                    <tbody>
+                        {% for e in expiring_lots %}
+                        <tr class="table-warning"><td class="fw-bold">#{{ e.MaLo }}</td><td>{{ e.TenNL }}</td><td>{{ e.HanSuDung|d }}</td><td class="text-end">{{ e.ConLai|num }} {{ e.DonViTinh }}</td><td class="text-end fw-bold text-danger">{{ e.SoNgayConLai }}</td></tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-success text-center py-3">Không có lô sắp hết hạn.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+const dayLabels = [{% for d in by_day %}"{{ d.Ngay|d }}"{% if not loop.last %},{% endif %}{% endfor %}];
+const dayValues = [{% for d in by_day %}{{ d.DoanhThu or 0 }}{% if not loop.last %},{% endif %}{% endfor %}];
+const chLabels  = [{% for c in by_channel %}"{{ c.TenKenh }}"{% if not loop.last %},{% endif %}{% endfor %}];
+const chValues  = [{% for c in by_channel %}{{ c.DoanhThu or 0 }}{% if not loop.last %},{% endif %}{% endfor %}];
+
+if (document.getElementById("revenueDayChart")) {
+    new Chart(document.getElementById("revenueDayChart"), {
+        type: "bar",
+        data: {
+            labels: dayLabels,
+            datasets: [{ label: "Doanh thu (VNĐ)", data: dayValues, backgroundColor: "#c8102e", borderRadius: 6 }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+    });
+}
+if (document.getElementById("revenueChannelChart")) {
+    new Chart(document.getElementById("revenueChannelChart"), {
+        type: "doughnut",
+        data: {
+            labels: chLabels,
+            datasets: [{ data: chValues, backgroundColor: ["#c8102e", "#ffc72c", "#0d6efd", "#198754", "#6f42c1"] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+}
+</script>
+{% endblock %}

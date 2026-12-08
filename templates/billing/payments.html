@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Thanh toán &amp; Đối soát — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-credit-card-2-front text-danger"></i> Giao dịch Thanh toán &amp; Đối soát đối tác</h2>
+    <div class="btn-group btn-group-sm">
+        <a href="{{ url_for('billing.list_payments') }}" class="btn {{ 'btn-jb' if not selected_status else 'btn-outline-danger' }}">Tất cả</a>
+        {% for st in statuses %}
+        <a href="{{ url_for('billing.list_payments', status=st) }}" class="btn {{ 'btn-jb' if selected_status == st else 'btn-outline-danger' }}">{{ st }}</a>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="alert alert-info small">
+    <i class="bi bi-stars"></i> Khi xác nhận thanh toán chuyển từ <strong>Chờ đối soát</strong> sang <strong>Thành công</strong>, Trigger <code>trg_THANHTOAN_TichDiem</code> trong SQL Server sẽ tự động cộng điểm thành viên (mỗi hóa đơn chỉ cộng đúng 1 lần) và xét nâng hạng tức thì.
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã TT</th>
+                    <th>Hóa đơn / Đơn</th>
+                    <th>Thời gian</th>
+                    <th>Kênh &amp; Khách</th>
+                    <th>Phương thức</th>
+                    <th>Mã tham chiếu</th>
+                    <th class="text-end">Số tiền</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Đối soát</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tt in payments %}
+                <tr>
+                    <td>#{{ tt.MaThanhToan }}</td>
+                    <td>
+                        <a href="{{ url_for('billing.invoice_print', invoice_id=tt.MaHoaDon) }}" class="fw-semibold">HĐ #{{ tt.MaHoaDon }}</a>
+                        <span class="text-muted small">(Đơn #{{ tt.MaDonHang }})</span>
+                    </td>
+                    <td class="small">{{ tt.ThoiGian|dt }}</td>
+                    <td class="small">{{ tt.TenKenh }}<div class="text-muted">{{ tt.TenKhachHang or 'Khách vãng lai' }}</div></td>
+                    <td>{{ tt.PhuongThuc }}</td>
+                    <td><code>{{ tt.MaThamChieu or '—' }}</code></td>
+                    <td class="text-end fw-bold text-danger">{{ tt.SoTien|vnd }}</td>
+                    <td><span class="badge bg-{{ tt.TrangThai|badge }}">{{ tt.TrangThai }}</span></td>
+                    <td class="text-end">
+                        {% if tt.TrangThai == 'Chờ đối soát' %}
+                        <form method="post" action="{{ url_for('billing.reconcile_payment', payment_id=tt.MaThanhToan) }}" class="d-inline">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="trang_thai" value="Thành công">
+                            <button class="btn btn-success btn-sm" type="submit">Xác nhận đối soát</button>
+                        </form>
+                        {% elif tt.TrangThai == 'Thành công' and current_user.TenChucVu == ROLE_MANAGER %}
+                        <form method="post" action="{{ url_for('billing.reconcile_payment', payment_id=tt.MaThanhToan) }}" class="d-inline">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="trang_thai" value="Hoàn tiền">
+                            <button class="btn btn-outline-danger btn-sm" type="submit" onclick="return confirm('Xác nhận hoàn tiền giao dịch #{{ tt.MaThanhToan }}?')">Hoàn tiền</button>
+                        </form>
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-muted py-4">Không có giao dịch thanh toán nào.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

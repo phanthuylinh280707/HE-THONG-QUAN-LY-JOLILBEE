@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Giỏ hàng &amp; Đặt hàng — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-4"><i class="bi bi-cart3 text-danger"></i> Giỏ hàng &amp; Xác nhận đặt hàng</h2>
+
+{% if not cart %}
+<div class="card border-0 shadow-sm rounded-4 p-5 text-center">
+    <i class="bi bi-bag-x display-3 text-muted mb-3"></i>
+    <h5 class="fw-bold">Giỏ hàng của bạn đang trống</h5>
+    <p class="text-muted">Hãy chọn những món ăn hoặc combo yêu thích từ thực đơn để bắt đầu đặt hàng.</p>
+    <div><a href="{{ url_for('public.menu') }}" class="btn btn-jb px-4">Xem thực đơn ngay</a></div>
+</div>
+{% else %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Danh sách món đã chọn ({{ total_qty }} phần)</span>
+                <form method="post" action="{{ url_for('public.cart_clear') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Xóa hết</button>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Món / Combo</th>
+                            <th>Đơn giá</th>
+                            <th style="width:210px">SL &amp; Ghi chú</th>
+                            <th class="text-end">Thành tiền</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in cart %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ item.TenMon }}</div>
+                                <span class="badge bg-light text-dark border small">{{ 'Combo' if item.Kind == 'combo' else 'Món lẻ' }}</span>
+                            </td>
+                            <td>{{ item.DonGia|vnd }}</td>
+                            <td>
+                                <form method="post" action="{{ url_for('public.cart_update') }}" class="d-flex flex-column gap-1">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="key" value="{{ item.Key }}">
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" name="so_luong" class="form-control" value="{{ item.SoLuong }}" min="1" max="99">
+                                        <button type="submit" class="btn btn-outline-primary">Lưu</button>
+                                    </div>
+                                    <input type="text" name="ghi_chu" class="form-control form-control-sm" value="{{ item.GhiChuMon }}" placeholder="Ghi chú món">
+                                </form>
+                            </td>
+                            <td class="text-end fw-bold text-danger">{{ (item.SoLuong * item.DonGia)|vnd }}</td>
+                            <td>
+                                <form method="post" action="{{ url_for('public.cart_remove') }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="key" value="{{ item.Key }}">
+                                    <button class="btn btn-link text-danger p-0" type="submit" title="Xóa"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <th colspan="3" class="text-end">Tạm tính tiền hàng:</th>
+                            <th class="text-end fs-5 text-danger">{{ total_amt|vnd }}</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="bi bi-check2-circle"></i> Thông tin đặt hàng (sp_TaoDonHang)
+            </div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('public.create_online_order') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Hình thức phục vụ</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for st in service_types %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="loai_phuc_vu" id="sv_{{ loop.index }}" value="{{ st }}" {% if loop.first %}checked{% endif %}>
+                                <label class="form-check-label" for="sv_{{ loop.index }}">{{ st }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="mb-3 service-field-dinein">
+                        <label class="form-label fw-semibold">Số bàn <span class="text-danger">*</span></label>
+                        <input type="number" name="so_ban" class="form-control" min="1" max="100" placeholder="Nhập số bàn tại quán (ví dụ: 5)">
+                    </div>
+
+                    <div class="alert alert-info py-2 small service-field-takeaway d-none">
+                        <i class="bi bi-info-circle"></i> Hệ thống sẽ tự cấp số thứ tự mang đi khi đơn được tạo.
+                    </div>
+
+                    <div class="service-field-delivery d-none border rounded-3 p-3 bg-light mb-3">
+                        <div class="fw-semibold text-danger mb-2"><i class="bi bi-geo-alt"></i> Thông tin giao hàng tận nơi (Phí giao: 15.000 đ)</div>
+                        <div class="mb-2">
+                            <label class="form-label small">Tên người nhận <span class="text-danger">*</span></label>
+                            <input type="text" name="ten_nguoi_nhan" class="form-control form-control-sm">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Số điện thoại nhận <span class="text-danger">*</span></label>
+                            <input type="text" name="sdt_nhan" class="form-control form-control-sm">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Địa chỉ giao chi tiết <span class="text-danger">*</span></label>
+                            <input type="text" name="dia_chi_giao" class="form-control form-control-sm" placeholder="Số nhà, đường, phường, TP Huế">
+                        </div>
+                        <div>
+                            <label class="form-label small">Ghi chú đường đi</label>
+                            <input type="text" name="ghi_chu_duong_di" class="form-control form-control-sm" placeholder="Ví dụ: gần ngã tư, gọi trước khi đến">
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">SĐT thành viên (tùy chọn)</label>
+                            <input type="text" name="sdt_khach" class="form-control" placeholder="Nhập để tích điểm">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Họ tên khách (tùy chọn)</label>
+                            <input type="text" name="ten_khach" class="form-control" placeholder="Nếu chưa là thành viên">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ghi chú đơn hàng</label>
+                        <textarea name="ghi_chu" class="form-control" rows="2" placeholder="Yêu cầu chung cho đơn hàng..."></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-jb w-100 py-2 fs-6">
+                        <i class="bi bi-send-check"></i> Xác nhận đặt hàng
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Phiếu nhập #{{ receipt.MaPhieuNhap }} — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0">
+            Phiếu nhập kho <span class="text-danger">#{{ receipt.MaPhieuNhap }}</span>
+            <span class="badge bg-{{ receipt.TrangThaiDuyet|badge }} fs-6 ms-2">{{ receipt.TrangThaiDuyet }}</span>
+        </h2>
+        <div class="text-muted small">NCC: <strong>{{ receipt.TenNCC }}</strong> · Ngày nhập: {{ receipt.NgayNhap|d }} · NV lập: {{ receipt.NhanVienNhap }}</div>
+    </div>
+    <div class="d-flex gap-2">
+        {% if receipt.TrangThaiDuyet == 'Chờ duyệt' and current_user.TenChucVu == ROLE_MANAGER %}
+            <form method="post" action="{{ url_for('inventory.approve_import', pn_id=receipt.MaPhieuNhap) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="Đã duyệt">
+                <button class="btn btn-success" type="submit"><i class="bi bi-check2-circle"></i> Phê duyệt (Cộng vào tồn kho)</button>
+            </form>
+            <form method="post" action="{{ url_for('inventory.approve_import', pn_id=receipt.MaPhieuNhap) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="Từ chối">
+                <button class="btn btn-outline-danger" type="submit">Từ chối</button>
+            </form>
+        {% endif %}
+        <a href="{{ url_for('inventory.imports') }}" class="btn btn-outline-secondary">Quay lại</a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th class="text-end">Số lượng nhập</th><th class="text-end">Đơn giá nhập</th><th class="text-end">Thành tiền</th><th>Ngày SX</th><th>Hạn sử dụng</th></tr></thead>
+            <tbody>
+                {% for ct in receipt.ChiTiet %}
+                <tr>
+                    <td class="fw-bold">#{{ ct.MaLo }}</td>
+                    <td class="fw-semibold">{{ ct.TenNL }}</td>
+                    <td class="text-end">{{ ct.SoLuongNhap|num }} {{ ct.DonViTinh }}</td>
+                    <td class="text-end">{{ ct.DonGiaNhap|vnd }}</td>
+                    <td class="text-end fw-semibold text-danger">{{ ct.ThanhTien|vnd }}</td>
+                    <td>{{ ct.NgaySanXuat|d }}</td>
+                    <td class="fw-semibold">{{ ct.HanSuDung|d }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light">
+                <tr><th colspan="4" class="text-end">Tổng giá trị phiếu nhập:</th><th class="text-end fs-5 text-danger">{{ receipt.TongGiaTri|vnd }}</th><th colspan="2"></th></tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% endblock %}

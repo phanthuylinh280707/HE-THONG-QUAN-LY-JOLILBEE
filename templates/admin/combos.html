@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Combo — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-stars text-warning"></i> Quản lý Combo &amp; Chi tiết Combo</h2>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <h5 class="fw-bold text-danger mb-3">Tạo Combo mới (COMBO + CT_COMBO)</h5>
+    <div class="row g-2 mb-3">
+        <div class="col-md-5"><input type="text" name="ten_combo" class="form-control" placeholder="Tên combo *" required></div>
+        <div class="col-md-2"><input type="number" name="gia_combo" class="form-control" min="0" placeholder="Giá combo (đ) *" required></div>
+        <div class="col-md-3"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả ưu đãi"></div>
+        <div class="col-md-2"><input type="text" name="hinh_anh" class="form-control" placeholder="/images/cb07.jpg"></div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-semibold">Thành phần món trong combo:</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-add-row="comboItemsContainer"><i class="bi bi-plus"></i> Thêm món</button>
+    </div>
+    <div id="comboItemsContainer" class="d-flex flex-column gap-2 mb-3">
+        <div class="row g-2 dynamic-row">
+            <div class="col-md-8">
+                <select name="sp_id[]" class="form-select form-select-sm">
+                    {% for sp in products %}<option value="{{ sp.MaSP }}">{{ sp.TenSP }} ({{ sp.DonGia|vnd }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2"><input type="number" name="sp_qty[]" class="form-control form-control-sm" value="1" data-default="1" min="1"></div>
+            <div class="col-md-2 text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row><i class="bi bi-x"></i></button></div>
+        </div>
+    </div>
+    <div class="text-end"><button type="submit" class="btn btn-jb">Lưu Combo</button></div>
+</form>
+
+<div class="row g-3">
+    {% for cb in combos %}
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <strong>#{{ cb.MaCombo }} — {{ cb.TenCombo }}</strong>
+                <span class="badge bg-{{ cb.TrangThai|badge }}">{{ cb.TrangThai }}</span>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('admin.update_combo', combo_id=cb.MaCombo) }}" class="row g-2 mb-3">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="hinh_anh" value="{{ cb.HinhAnh or '' }}">
+                    <div class="col-md-7"><input type="text" name="ten_combo" class="form-control form-control-sm" value="{{ cb.TenCombo }}" required></div>
+                    <div class="col-md-3"><input type="number" name="gia_combo" class="form-control form-control-sm" value="{{ cb.GiaCombo }}" min="0" required></div>
+                    <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Lưu</button></div>
+                    <div class="col-12"><input type="text" name="mo_ta" class="form-control form-control-sm" value="{{ cb.MoTa or '' }}" placeholder="Mô tả"></div>
+                </form>
+                <div class="small fw-semibold">Thành phần (Tổng lẻ: {{ cb.GiaLeTong|vnd }}):</div>
+                <ul class="small text-muted mb-3">
+                    {% for ct in cb.ChiTiet %}<li>{{ ct.SoLuong }} × {{ ct.TenSP }}</li>{% endfor %}
+                </ul>
+                <form method="post" action="{{ url_for('admin.toggle_combo', combo_id=cb.MaCombo) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm {{ 'btn-outline-danger' if cb.TrangThai == 'Đang bán' else 'btn-outline-success' }}">
+                        {{ 'Ngừng bán combo' if cb.TrangThai == 'Đang bán' else 'Mở bán lại' }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Tạo đơn POS đa kênh — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-plus-circle-fill text-danger"></i> Tạo đơn hàng đa kênh (POS)</h2>
+    <a href="{{ url_for('order.list_orders') }}" class="btn btn-outline-secondary btn-sm">Danh sách đơn hàng</a>
+</div>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Kênh đặt hàng</label>
+            <select name="ma_kenh" class="form-select">
+                {% for k in channels %}
+                    <option value="{{ k.MaKenh }}">{{ k.TenKenh }}{% if k.LaDoiTac %} (Đối tác){% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Hình thức phục vụ</label>
+            <select name="loai_phuc_vu" class="form-select">
+                {% for st in service_types %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 service-field-dinein">
+            <label class="form-label fw-semibold">Số bàn <span class="text-danger">*</span></label>
+            <input type="number" name="so_ban" class="form-control" min="1" placeholder="VD: 5">
+        </div>
+        <div class="col-md-2 service-field-takeaway d-none">
+            <label class="form-label fw-semibold">STT Mang đi</label>
+            <input type="number" name="so_thu_tu" class="form-control" value="{{ next_takeaway }}" min="1">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label fw-semibold">SĐT khách thành viên (nếu có)</label>
+            <input type="text" name="sdt_khach" class="form-control" placeholder="VD: 0912000001">
+        </div>
+    </div>
+
+    <!-- Thông tin giao hàng -->
+    <div class="service-field-delivery d-none border rounded-3 p-3 bg-light mb-4">
+        <h6 class="fw-bold text-danger mb-2"><i class="bi bi-bicycle"></i> Thông tin giao hàng tận nơi</h6>
+        <div class="row g-2">
+            <div class="col-md-4"><input type="text" name="ten_nguoi_nhan" class="form-control" placeholder="Tên người nhận *"></div>
+            <div class="col-md-3"><input type="text" name="sdt_nhan" class="form-control" placeholder="SĐT người nhận *"></div>
+            <div class="col-md-5"><input type="text" name="dia_chi_giao" class="form-control" placeholder="Địa chỉ giao chi tiết *"></div>
+            <div class="col-md-5"><input type="text" name="ghi_chu_duong_di" class="form-control" placeholder="Ghi chú đường đi"></div>
+            <div class="col-md-3"><input type="number" name="phi_giao_hang" class="form-control" value="15000" min="0" placeholder="Phí giao (đ)"></div>
+            <div class="col-md-4"><input type="datetime-local" name="thoi_gian_hen_giao" class="form-control" title="Thời gian hẹn giao"></div>
+        </div>
+    </div>
+
+    <!-- Danh sách món động -->
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0">Chi tiết món / Combo</h5>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-add-row="posItemsContainer">
+            <i class="bi bi-plus-lg"></i> Thêm dòng món
+        </button>
+    </div>
+
+    <div id="posItemsContainer" class="d-flex flex-column gap-2 mb-3">
+        <div class="row g-2 align-items-center dynamic-row">
+            <div class="col-md-2">
+                <select name="item_type[]" class="form-select form-select-sm pos-kind-select">
+                    <option value="sp">Sản phẩm lẻ</option>
+                    <option value="combo">Combo</option>
+                </select>
+            </div>
+            <div class="col-md-5">
+                <select name="item_id[]" class="form-select form-select-sm pos-item-select" required>
+                    <optgroup label="Sản phẩm đang bán" data-group="sp">
+                        {% for sp in products %}
+                            <option value="{{ sp.MaSP }}" data-kind="sp">{{ sp.TenSP }} — {{ sp.DonGia|vnd }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="Combo đang bán" data-group="combo">
+                        {% for cb in combos %}
+                            <option value="{{ cb.MaCombo }}" data-kind="combo">[Combo] {{ cb.TenCombo }} — {{ cb.GiaCombo|vnd }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+            </div>
+            <div class="col-md-1">
+                <input type="number" name="item_qty[]" class="form-control form-control-sm" value="1" data-default="1" min="1" required>
+            </div>
+            <div class="col-md-3">
+                <input type="text" name="item_note[]" class="form-control form-control-sm" placeholder="Ghi chú (ít cay, không đá...)">
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row title="Xóa dòng"><i class="bi bi-x-lg"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label fw-semibold">Ghi chú đơn hàng</label>
+        <input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú chung (ví dụ: khách đợi tại quầy)">
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+        <button type="submit" class="btn btn-jb px-4"><i class="bi bi-check2-circle"></i> Tạo đơn hàng (sp_TaoDonHang)</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("change", (e) => {
+    if (e.target.classList.contains("pos-item-select")) {
+        const opt = e.target.options[e.target.selectedIndex];
+        const kind = opt ? opt.getAttribute("data-kind") : "sp";
+        const row = e.target.closest(".dynamic-row");
+        if (row) {
+            const sel = row.querySelector(".pos-kind-select");
+            if (sel && kind) sel.value = kind;
+        }
+    }
+});
+</script>
+{% endblock %}

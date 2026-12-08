@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Công thức chế biến — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-journal-text text-danger"></i> Công thức định mức chế biến (CONGTHUC)</h2>
+    <a href="{{ url_for('order.kitchen') }}" class="btn btn-outline-secondary btn-sm">Quay lại hàng đợi Bếp</a>
+</div>
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-light"><tr><th>Sản phẩm</th><th>ĐVT bán</th><th>Nguyên liệu</th><th class="text-end">Định mức / 1 phần</th></tr></thead>
+            <tbody>
+                {% for r in recipes %}
+                <tr>
+                    <td class="fw-semibold">{{ r.TenSP }}</td>
+                    <td>{{ r.DonViSP }}</td>
+                    <td>{{ r.TenNL }}</td>
+                    <td class="text-end fw-bold text-danger">{{ r.DinhMuc|num }} {{ r.DonViNL }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="text-center text-muted py-4">Chưa có dữ liệu công thức chế biến.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

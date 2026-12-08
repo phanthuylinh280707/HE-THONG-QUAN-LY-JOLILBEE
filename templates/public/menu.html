@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Thực đơn — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-grid-fill text-danger"></i> Thực đơn Jollibee</h2>
+        <div class="text-muted small">Chỉ hiển thị sản phẩm và combo đang mở bán tại chi nhánh</div>
+    </div>
+    <a href="{{ url_for('public.cart_view') }}" class="btn btn-jb-yellow">
+        <i class="bi bi-cart3"></i> Xem giỏ hàng ({{ cart_count }})
+    </a>
+</div>
+
+<!-- Bộ lọc tìm kiếm -->
+<form method="get" action="{{ url_for('public.menu') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-semibold">Tìm theo tên món / combo</label>
+            <input type="text" name="q" class="form-control" value="{{ search }}" placeholder="Nhập tên món (ví dụ: Gà giòn, Mì Ý, Burger...)">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Nhóm sản phẩm</label>
+            <select name="category" class="form-select">
+                <option value="">Tất cả nhóm món</option>
+                {% for cat in categories %}
+                    <option value="{{ cat.MaLoaiSP }}" {% if category_id == cat.MaLoaiSP %}selected{% endif %}>{{ cat.TenLoaiSP }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Sắp xếp giá</label>
+            <select name="sort" class="form-select">
+                <option value="">Mặc định</option>
+                <option value="price_asc" {% if sort == 'price_asc' %}selected{% endif %}>Giá tăng dần</option>
+                <option value="price_desc" {% if sort == 'price_desc' %}selected{% endif %}>Giá giảm dần</option>
+                <option value="name" {% if sort == 'name' %}selected{% endif %}>Tên A–Z</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-jb w-100"><i class="bi bi-search"></i> Lọc</button>
+            <a href="{{ url_for('public.menu') }}" class="btn btn-outline-secondary" title="Xóa bộ lọc"><i class="bi bi-arrow-counterclockwise"></i></a>
+        </div>
+    </div>
+</form>
+
+{% if combos %}
+<h4 class="fw-bold mb-3"><i class="bi bi-stars text-warning"></i> Combo ưu đãi ({{ combos|length }})</h4>
+<div class="row g-3 mb-5">
+    {% for cb in combos %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card card-menu h-100">
+            <img src="{{ url_for('static', filename='images/food-placeholder.svg') }}" class="card-img-top" alt="{{ cb.TenCombo }}">
+            <div class="card-body d-flex flex-column">
+                <h5 class="card-title fw-bold">
+                    <a href="{{ url_for('public.combo_detail', combo_id=cb.MaCombo) }}" class="text-decoration-none text-dark">{{ cb.TenCombo }}</a>
+                </h5>
+                <ul class="small text-muted ps-3 mb-2">
+                    {% for ct in cb.ChiTiet %}
+                        <li>{{ ct.SoLuong }} × {{ ct.TenSP }}</li>
+                    {% endfor %}
+                </ul>
+                <form method="post" action="{{ url_for('public.cart_add') }}" class="mt-auto pt-2">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="kind" value="combo">
+                    <input type="hidden" name="item_id" value="{{ cb.MaCombo }}">
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú món (VD: ít đá, ít cay)">
+                        <input type="number" name="so_luong" class="form-control" value="1" min="1" max="50" style="max-width:72px">
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="price-tag">{{ cb.GiaCombo|vnd }}</span>
+                        <button type="submit" class="btn btn-jb btn-sm"><i class="bi bi-cart-plus"></i> Thêm vào giỏ</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<h4 class="fw-bold mb-3"><i class="bi bi-cup-straw text-danger"></i> Sản phẩm lẻ ({{ products|length }})</h4>
+<div class="row g-3">
+    {% for sp in products %}
+    <div class="col-sm-6 col-lg-3">
+        <div class="card card-menu h-100">
+            <img src="{{ url_for('static', filename='images/food-placeholder.svg') }}" class="card-img-top" alt="{{ sp.TenSP }}">
+            <div class="card-body d-flex flex-column">
+                <span class="badge bg-light text-danger border align-self-start mb-1">{{ sp.TenLoaiSP }}</span>
+                <h6 class="card-title fw-bold">
+                    <a href="{{ url_for('public.product_detail', sp_id=sp.MaSP) }}" class="text-decoration-none text-dark">{{ sp.TenSP }}</a>
+                </h6>
+                <p class="small text-muted mb-2">{{ sp.MoTa or 'Món ngon chuẩn vị Jollibee.' }}</p>
+                <form method="post" action="{{ url_for('public.cart_add') }}" class="mt-auto">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="kind" value="product">
+                    <input type="hidden" name="item_id" value="{{ sp.MaSP }}">
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú...">
+                        <input type="number" name="so_luong" class="form-control" value="1" min="1" max="50" style="max-width:66px">
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="price-tag">{{ sp.DonGia|vnd }}</span>
+                        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-cart-plus"></i> Thêm</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12">
+        <div class="alert alert-warning">Không tìm thấy sản phẩm phù hợp với từ khóa/bộ lọc hiện tại.</div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
