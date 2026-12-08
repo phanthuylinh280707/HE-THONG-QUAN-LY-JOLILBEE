@@ -1,177 +1,164 @@
-# Hệ Thống Quản Lý Đặt Hàng và Bán Hàng — Jollibee (Chi nhánh 156 Nguyễn Huệ, Huế)
+Website quản lý đặt hàng và bán hàng Jollibee
+1. Giới thiệu
+Dự án xây dựng website minh họa cho đề tài tiểu luận học phần Hệ Cơ sở dữ liệu:
+Xây dựng hệ thống quản lý đặt hàng và bán hàng tại cửa hàng thức ăn nhanh Jollibee
+Mô hình áp dụng cho chi nhánh 156 Nguyễn Huệ, Huế.
 
-Website quản lý đặt hàng, bán hàng, kho nguyên vật liệu và thống kê báo cáo cho cửa hàng thức ăn nhanh **Jollibee — Chi nhánh 156 Nguyễn Huệ, Huế**, được xây dựng để khai thác trực tiếp cơ sở dữ liệu `JollibeeDB` (Microsoft SQL Server) và phục vụ minh họa, kiểm thử, demo cho báo cáo tiểu luận học phần **Hệ cơ sở dữ liệu** ([TIỂU_LUẬN_HỆ_CSDL_hoàn_chỉnh.docx](./TIỂU_LUẬN_HỆ_CSDL_hoàn_chỉnh.docx)).
+Website là lớp ứng dụng khai thác cơ sở dữ liệu quan hệ JollibeeDB trên Microsoft SQL Server. Mục tiêu là hỗ trợ trình bày và thực hiện các nghiệp vụ chính của cửa hàng trong phạm vi tiểu luận, đồng thời minh họa việc vận dụng thiết kế CSDL, chuẩn hóa, ràng buộc toàn vẹn và xử lý nghiệp vụ bằng T-SQL.
+2. Mục tiêu hệ thống
+- Tập trung hóa dữ liệu khách hàng, thành viên, nhân viên, sản phẩm, combo, khuyến mãi, đơn hàng, hóa đơn, thanh toán và kho nguyên vật liệu.
+- Hỗ trợ quy trình từ xem thực đơn, tạo đơn, xác nhận, chế biến, phục vụ/giao hàng đến thanh toán.
+- Quản lý nhập kho, xuất kho, hao hụt và theo dõi tồn kho theo lô, hạn sử dụng.
+- Phân quyền thao tác theo chức vụ.
+- Cung cấp dashboard, thống kê doanh thu, in hóa đơn và xuất báo cáo PDF/Excel.
+- Làm rõ cách website kết nối và khai thác trực tiếp Microsoft SQL Server.
+3. Phạm vi nghiệp vụ
+Hệ thống gồm 5 phân hệ:
+1. Khách hàng, thành viên và phản hồi: thông tin khách hàng, thẻ thành viên, điểm tích lũy, hạng thành viên và phản hồi.
+2. Nhân sự và ca làm việc: thông tin nhân viên, chức vụ, phân công ca và bàn giao ca.
+3. Sản phẩm, combo và khuyến mãi: danh mục món ăn, combo, giá bán, trạng thái kinh doanh và chương trình ưu đãi.
+4. Đơn hàng, giao hàng và thanh toán: kênh đặt hàng, hình thức phục vụ, trạng thái đơn, hóa đơn và phương thức thanh toán.
+5. Nguyên vật liệu và kho: nhà cung cấp, công thức chế biến, lô nhập, phiếu nhập/xuất, hao hụt và tồn kho.
+Vai trò sử dụng
+Vai trò	Nhiệm vụ chính
+Khách hàng	Xem thực đơn, tìm kiếm/lọc món, chọn combo và đặt hàng
+Phục vụ	Tiếp nhận yêu cầu và hỗ trợ tạo đơn
+Thu ngân	Tạo/xác nhận đơn, lập hóa đơn và xử lý thanh toán
+Bếp	Xem hàng đợi và cập nhật trạng thái chế biến
+Giao hàng	Theo dõi và cập nhật trạng thái giao nhận
+Nhân viên kho	Lập phiếu nhập/xuất, ghi nhận hao hụt và kiểm tra tồn
+Quản lý	Quản trị danh mục, duyệt nghiệp vụ cần thiết, theo dõi và xem báo cáo
 
----
 
-## 1. Mục tiêu dự án
+Quyền truy cập phải được kiểm tra ở phía máy chủ; không chỉ ẩn nút hoặc menu trên giao diện.
+4. Công nghệ sử dụng
+Theo thiết kế trong báo cáo tiểu luận:
+- Backend: Node.js, Express.js.
+- Giao diện: EJS, HTML5, CSS3, JavaScript, Bootstrap.
+- Cơ sở dữ liệu: Microsoft SQL Server 2019 trở lên.
+- Kết nối CSDL: thư viện mssql, sử dụng connection pool.
+- Quản lý cấu hình: biến môi trường trong .env.
+- Kiểm thử: các kịch bản kiểm thử chức năng, dữ liệu và phân quyền.
+Lưu ý: Báo cáo mô tả kiến trúc và công nghệ mục tiêu. Cấu trúc thư mục và các lệnh dưới đây là cấu trúc/thiết lập theo báo cáo; cần đối chiếu với mã nguồn thực tế của repository trước khi thay đổi hoặc khẳng định chức năng đã hoàn thiện.
 
-- Tin học hóa tập trung quy trình vận hành của một chi nhánh Jollibee qua 5 phân hệ:
-  1. **Khách hàng, thành viên và phản hồi**
-  2. **Nhân sự và ca làm việc**
-  3. **Sản phẩm, combo và khuyến mãi**
-  4. **Đơn hàng, giao hàng và thanh toán**
-  5. **Nguyên vật liệu và kho**
-- Khai thác trực tiếp CSDL quan hệ đạt chuẩn **3NF** trên Microsoft SQL Server thông qua **Stored Procedures**, **Views**, **Triggers** và **truy vấn tham số hóa (Parameterized Queries)** — không ghi dữ liệu qua tệp trung gian.
-- Đáp ứng đầy đủ 7 màn hình minh họa (Hình 10–16), in hóa đơn, xuất báo cáo **PDF/Excel** và 20 kịch bản kiểm thử (**TC01–TC20**) trong báo cáo tiểu luận.
-
----
-
-## 2. Công nghệ sử dụng
-
-| Thành phần | Công nghệ |
-| --- | --- |
-| Hệ quản trị CSDL | Microsoft SQL Server (2019 trở lên), Collation `Vietnamese_CI_AS`, quản trị qua SSMS |
-| Backend | Node.js (LTS 18+), Express.js (kiến trúc MVC) |
-| Kết nối CSDL | Thư viện `mssql` (Connection Pooling + Parameterized Queries + TVP) |
-| Frontend | EJS (Template Engine), Bootstrap (Responsive Design), HTML5, CSS3, JavaScript |
-| Xác thực & Bảo mật | Session/Cookie, phân quyền theo chức vụ (`CHUCVU`), mật khẩu lưu dạng băm |
-| Báo cáo & In ấn | Xem trước & in hóa đơn (trình duyệt), xuất báo cáo doanh thu ra PDF và Excel |
-
----
-
-## 3. Tổng quan Cơ sở dữ liệu (`JollibeeDB`)
-
-CSDL được thiết kế chuẩn **3NF** với **33 bảng**, **214 thuộc tính**, **50 khóa ngoại** (`NO ACTION` — chỉ đổi trạng thái, không xóa vật lý dữ liệu đã phát sinh giao dịch), **54 ràng buộc `CHECK`**, **12 ràng buộc `UNIQUE`**, **9 chỉ mục không nhóm**, **4 Views**, **4 Stored Procedures**, **3 Triggers**, **4 Database Roles** và **353 bản ghi dữ liệu mẫu** (mô phỏng hoạt động 3 ngày 23–25/11/2026).
-
-### 3.1. Danh sách 33 bảng theo 5 phân hệ
-
-- **Phân hệ A — Khách hàng, thành viên & phản hồi (6 bảng):** `KHACHHANG`, `DIACHI_KH`, `HANGTHANHVIEN`, `THETHANHVIEN`, `LICHSU_DIEM`, `PHANHOI`
-- **Phân hệ B — Nhân sự & ca làm việc (5 bảng):** `CHUCVU`, `NHANVIEN`, `CA_LAMVIEC`, `PHANCONG_CA`, `BANGIAO_CA`
-- **Phân hệ C — Sản phẩm, combo & khuyến mãi (6 bảng):** `LOAISP`, `SANPHAM`, `COMBO`, `CT_COMBO`, `KHUYENMAI`, `CT_KHUYENMAI`
-- **Phân hệ D — Đơn hàng, giao hàng & thanh toán (7 bảng):** `KENHDATHANG`, `DONHANG`, `CT_DONHANG`, `NHATKY_DONHANG`, `GIAOHANG`, `HOADON`, `THANHTOAN`
-- **Phân hệ E — Nguyên vật liệu & kho (9 bảng):** `NGUYENLIEU`, `NCC`, `CUNG_CAP`, `CONGTHUC`, `PHIEUNHAPKHO`, `CT_PHIEUNHAPKHO`, `PHIEUXUATKHO`, `CT_PHIEUXUATKHO`, `HAOHUT`
-
-### 3.2. Thành phần xử lý nghiệp vụ T-SQL
-
-- **4 Views:**
-  - `vw_ChiTietDonHang` — Chi tiết dòng món kèm `ThanhTien` cho màn hình bếp và in hóa đơn.
-  - `vw_TonKhoTheoLo` — Số lượng còn lại từng lô thuộc phiếu nhập đã duyệt (`Nhập - Xuất - Hao hụt`).
-  - `vw_TonKhoNguyenLieu` — Tổng tồn kho các lô còn hạn theo nguyên liệu, so sánh với `TonToiThieu`.
-  - `vw_DoanhThuNgay` — Thống kê số hóa đơn và doanh thu theo ngày cho Dashboard.
-- **4 Stored Procedures (kèm kiểu bảng `dbo.TVP_ChiTietDon`):**
-  - `sp_TaoDonHang` — Tạo đơn hàng + chi tiết + nhật ký trong Transaction, sao chép `DonGiaBan` tại thời điểm bán.
-  - `sp_CapNhatTrangThaiDon` — Chuyển trạng thái tuần tự 6 bước, ghi `NHATKY_DONHANG`; hủy đơn sau khi vào bếp bắt buộc có quản lý duyệt.
-  - `sp_LapHoaDon` — Tính tiền hàng, giảm giá khuyến mãi + ưu đãi hạng thành viên, phí giao hàng; tạo `HOADON` và `THANHTOAN` trong Transaction.
-  - `sp_ThongKeDoanhThu` — Thống kê doanh thu theo ngày và theo kênh đặt hàng trong khoảng thời gian.
-- **3 Triggers:**
-  - `trg_CT_DONHANG_KiemTra` — Chặn bán món/combo `Ngừng bán` (lỗi `50040`) và chặn sửa `DonGiaBan` lịch sử (lỗi `50041`).
-  - `trg_CT_PHIEUXUATKHO_KiemTraTon` — Chặn xuất từ lô chưa duyệt (lỗi `50050`) hoặc xuất vượt tồn (lỗi `50051`).
-  - `trg_THANHTOAN_TichDiem` — Tự động cộng điểm (`1.000đ = 1 điểm`, hạn 2 năm) khi thanh toán `Thành công`, ghi `LICHSU_DIEM` và nâng hạng tức thì.
-- **4 Database Roles:** `rl_QuanLy`, `rl_ThuNgan`, `rl_Bep`, `rl_Kho` (chặn quyền đọc cột `NHANVIEN.MatKhau` đối với các vai trò nghiệp vụ).
-
----
-
-## 4. Chức năng & Phân quyền Website
-
-### 4.1. Phân quyền theo nhóm người dùng
-
-| Nhóm người dùng | Chức năng chính |
-| --- | --- |
-| **Khách hàng** | Xem thực đơn, combo, khuyến mãi; tìm kiếm/lọc theo nhóm; đặt hàng (ăn tại quán, mang đi, giao tận nơi) kèm ghi chú món; quản lý địa chỉ, lịch sử đơn, điểm thành viên; gửi phản hồi. |
-| **Phục vụ / Thu ngân** | Tiếp nhận và tạo đơn từ mọi kênh; điều chỉnh/hủy đơn theo quy trình; lập hóa đơn, áp dụng khuyến mãi & ưu đãi thành viên; ghi nhận thanh toán; in hóa đơn; bàn giao ca; tiếp nhận phản hồi. |
-| **Nhân viên bếp** | Xem hàng đợi đơn cần chế biến kèm ghi chú; cập nhật trạng thái (`Đang chế biến` → `Đã hoàn thành`); xem công thức định mức. |
-| **Nhân viên giao hàng** | Nhận đơn giao, xem địa chỉ và ghi chú đường đi; cập nhật thời điểm giao thành công. |
-| **Nhân viên kho** | Quản lý nguyên liệu, nhà cung cấp; lập phiếu nhập theo lô & hạn sử dụng, phiếu xuất, ghi nhận hao hụt; theo dõi cảnh báo tồn thấp và lô sắp hết hạn trong 7 ngày. |
-| **Quản lý** | Quản lý loại sản phẩm, sản phẩm, combo, khuyến mãi; quản lý nhân sự, phân công ca; duyệt phiếu nhập, hao hụt, điều chỉnh/hủy đơn; xem Dashboard, xuất báo cáo PDF/Excel, đối soát ca và xử lý phản hồi. |
-
-### 4.2. Các route chính
-
-| Chức năng | Route | Vai trò | Thành phần CSDL |
-| --- | --- | --- | --- |
-| Trang chủ, tìm kiếm, lọc thực đơn | `GET /menu` | Khách | `SANPHAM`, `LOAISP`, `COMBO` |
-| Giỏ hàng, đặt hàng | `POST /orders` | Khách, Thu ngân | `sp_TaoDonHang` |
-| Đăng nhập, phân quyền | `POST /login` | Mọi nhân viên | `NHANVIEN`, `CHUCVU` |
-| Quản lý sản phẩm, combo | `/admin/products`, `/admin/combos` | Quản lý | `SANPHAM`, `COMBO`, `CT_COMBO` |
-| Hàng đợi bếp, đổi trạng thái | `GET /kitchen`, `POST /orders/:id/status` | Bếp, Thu ngân | `vw_ChiTietDonHang`, `sp_CapNhatTrangThaiDon` |
-| Lập hóa đơn, thanh toán | `POST /orders/:id/invoice` | Thu ngân | `sp_LapHoaDon`, `trg_THANHTOAN_TichDiem` |
-| Nhập – xuất kho, hao hụt | `/inventory/*` | Kho, Quản lý | `PHIEUNHAPKHO`, `PHIEUXUATKHO`, `HAOHUT`, `vw_TonKhoNguyenLieu` |
-| Dashboard, báo cáo | `GET /reports` | Quản lý | `vw_DoanhThuNgay`, `sp_ThongKeDoanhThu` |
-
----
-
-## 5. Cấu trúc thư mục dự án
-
-```text
-JOLLIBEE/
-├── TIỂU_LUẬN_HỆ_CSDL_hoàn_chỉnh.docx   # Báo cáo tiểu luận hoàn chỉnh
-├── Jollibee_CSDL.sql                   # Kịch bản khởi tạo CSDL, dữ liệu mẫu, View/SP/Trigger
-├── README.md                           # Tài liệu hướng dẫn dự án
-├── AGENTS.md                           # Hướng dẫn kỹ thuật cho AI coding agents
-├── app.js                              # Khởi tạo Express, session, middleware, nạp route
-├── package.json                        # Khai báo phụ thuộc và scripts
-├── .env.example                        # Mẫu biến môi trường kết nối CSDL
-├── .env                                # Biến môi trường thực tế (không đưa lên Git)
+5. Kiến trúc mã nguồn đề xuất
+Tổ chức theo mô hình MVC:
+jollibee-web/
+├── app.js                 # Khởi tạo Express, session, middleware và routes
+├── .env                   # Cấu hình riêng trên máy, không commit
+├── .env.example           # Mẫu biến môi trường, không chứa bí mật
 ├── config/
-│   └── db.js                           # Connection Pool tới SQL Server (mssql)
+│   └── db.js              # Connection pool SQL Server
 ├── middleware/
-│   └── auth.js                         # Kiểm tra đăng nhập, phân quyền theo chức vụ
-├── routes/                             # Định tuyến: menu, order, kitchen, inventory, admin, report
-├── controllers/                        # Xử lý yêu cầu, gọi model, chọn view
-├── models/                             # Gọi Stored Procedure / View / truy vấn tham số hóa
-├── views/                              # Giao diện EJS (partials, menu, cart, admin, dashboard)
-└── public/                             # CSS, JavaScript phía client, hình ảnh sản phẩm
-```
+│   └── auth.js            # Xác thực và phân quyền
+├── routes/                # Định tuyến theo phân hệ
+├── controllers/           # Xử lý request và điều phối nghiệp vụ
+├── models/                # Truy vấn SQL và gọi Stored Procedure
+├── views/                 # Các trang và partial EJS
+└── public/
+    ├── css/
+    ├── js/
+    └── images/
+- View: chỉ đảm nhiệm hiển thị dữ liệu và biểu mẫu.
+- Controller: nhận request, kiểm tra dữ liệu/quyền, gọi model và chọn view.
+- Model: truy cập SQL Server bằng truy vấn tham số hóa hoặc Stored Procedure.
+- Middleware: xác thực phiên đăng nhập và kiểm tra vai trò trước khi vào route được bảo vệ.
+6. Chức năng website
+Phân hệ	Chức năng dự kiến
+Thực đơn	Hiển thị sản phẩm/combo đang bán; tìm kiếm theo tên và lọc theo nhóm
+Giỏ hàng & đặt hàng	Chọn món, số lượng, ghi chú; chọn ăn tại quán, mang đi hoặc giao hàng
+Tài khoản nhân viên	Đăng nhập, đăng xuất và phân quyền theo chức vụ
+Quản trị	Quản lý sản phẩm, combo và khuyến mãi; ngừng kinh doanh bằng cách đổi trạng thái
+Đơn hàng	Theo dõi trạng thái, hàng đợi bếp và nhật ký thay đổi
+Hóa đơn & thanh toán	Lập hóa đơn, ghi nhận phương thức và trạng thái thanh toán, in hóa đơn
+Kho	Quản lý phiếu nhập/xuất, lô hàng, hạn sử dụng, tồn kho và hao hụt
+Báo cáo	Dashboard, doanh thu theo thời gian/kênh, cảnh báo kho, xuất PDF/Excel
 
----
 
-## 6. Hướng dẫn cài đặt và chạy thử nghiệm
+Luồng trạng thái đơn hàng
+Chờ xác nhận → Đã xác nhận → Đang chế biến → Đã hoàn thành → Sẵn sàng phục vụ/giao → Đã phục vụ/Đã giao
 
-### Yêu cầu môi trường
-- **Microsoft SQL Server 2019+** (Developer hoặc Express) và **SQL Server Management Studio (SSMS)**
-- **Node.js LTS (18+)** và **npm**
-- Trình duyệt web hiện đại
+Đơn có thể chuyển sang trạng thái Đã hủy theo quy tắc nghiệp vụ. Việc hủy sau khi đã vào bếp cần có quản lý duyệt. Các lần chuyển trạng thái phải lưu nhật ký, người thực hiện, thời gian và lý do.
+7. Cơ sở dữ liệu và quy tắc quan trọng
+Tên cơ sở dữ liệu trong báo cáo: JollibeeDB. Báo cáo thiết kế 33 thực thể, tổ chức thành 5 phân hệ và chuẩn hóa đến 3NF.
 
-### Các bước cài đặt
-
-1. **Khởi tạo Cơ sở dữ liệu:**
-   - Mở **SSMS**, kết nối tới SQL Server.
-   - Mở và thực thi toàn bộ tệp `Jollibee_CSDL.sql` để tạo CSDL `JollibeeDB` cùng 33 bảng, 353 bản ghi dữ liệu mẫu, 9 chỉ mục, 4 View, 4 Stored Procedure, 3 Trigger và phân quyền. *(Hoặc dùng Restore Database nếu có tệp `.bak`.)*
-2. **Cấu hình biến môi trường:**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   Điền các thông số trong `.env`:
-   ```env
-   DB_HOST=localhost
-   DB_NAME=JollibeeDB
-   DB_USER=sa
-   DB_PASS=your_password
-   SESSION_SECRET=your_session_secret
-   PORT=3000
-   ```
-3. **Cài đặt thư viện và khởi chạy Website:**
-   ```powershell
-   npm install
-   npm start
-   ```
-4. **Truy cập ứng dụng:** mở trình duyệt tại `http://localhost:3000`.
-
----
-
-## 7. Tài khoản dùng thử & Đối chiếu dữ liệu mẫu
-
-### Tài khoản mặc định (mật khẩu chung: `Jollibee@123`)
-
-| Tên đăng nhập | Vai trò |
-| --- | --- |
-| `nv01` | Quản lý |
-| `nv02` | Thu ngân |
-| `nv06` | Nhân viên bếp |
-| `nv08` | Nhân viên kho |
-
-> **Lưu ý bảo mật:** Bộ dữ liệu mẫu lưu mật khẩu dạng băm SHA-256 để minh họa; khi triển khai thực tế cần sử dụng `bcrypt` hoặc `argon2` kèm salt và đổi mật khẩu mặc định.
-
-### Số liệu chuẩn để đối chiếu trên dữ liệu mẫu (23–25/11/2026)
-
-- **Doanh thu 23–25/11/2026 (`sp_ThongKeDoanhThu`):** `12` hóa đơn — Tổng doanh thu **`1.882.012` VNĐ** (23/11: 7 HĐ / `1.236.712`đ; 24/11: 5 HĐ / `645.300`đ).
-- **Cảnh báo tồn kho dưới mức tối thiểu (tại ngày `2026-11-25`):** `Si-rô nước ngọt` (MaNL = 9, tồn `2` bình < tối thiểu `3` bình).
-- **Cảnh báo lô sắp hết hạn trong 7 ngày (tại ngày `2026-11-25`):** Lô `7` (`Bánh burger`, HSD `2026-11-28`, còn `1180`) và Lô `9` (`Kem tươi`, HSD `2026-11-30`, còn `42`).
-- Hệ thống được kiểm thử theo **20 kịch bản (TC01–TC20)** trong mục 5.6.1 của báo cáo tiểu luận (đăng nhập, phân quyền 403, tạo đơn, ràng buộc `CHECK`/`UNIQUE`/FK, trigger `50040`/`50041`/`50050`/`50051`, SP `50012`/`50013`/`50021`/`50022`, tích điểm tự động, thống kê và xuất PDF/Excel).
-
----
-
-## 8. Phạm vi và hướng phát triển
-
-- **Phạm vi hiện tại:** Quản lý một chi nhánh; không đi sâu vào kế toán tài chính, tính lương; đơn từ GrabFood/ShopeeFood được nhân viên nhập vào hệ thống và đối soát cuối ngày (không tích hợp API bên thứ ba).
-- **Hướng phát triển:** Tích hợp API nền tảng giao đồ ăn và cổng thanh toán (VNPay, MoMo); tự động chọn lô xuất kho theo FEFO; mở rộng đa chi nhánh (`CHINHANH`) và phân tích BI; ứng dụng di động cho khách hàng và shipper; kiểm thử tự động.
+Một số bảng nghiệp vụ tiêu biểu:
+- Khách hàng/thành viên: KHACHHANG, THETHANHVIEN, HANGTHANHVIEN, LICHSU_DIEM, PHANHOI.
+- Nhân sự: NHANVIEN, CHUCVU, CALAMVIEC, PHANCONG_CA, BANGIAO_CA.
+- Thực đơn: LOAISP, SANPHAM, COMBO, CT_COMBO, KHUYENMAI, CT_KHUYENMAI.
+- Đơn hàng: KENHDATHANG, DONHANG, CT_DONHANG, NHATKY_DONHANG, GIAOHANG, HOADON, THANHTOAN.
+- Kho: NGUYENLIEU, NHACUNGCAP, CUNG_CAP, CONGTHUC, PHIEUNHAPKHO, CT_PHIEUNHAPKHO, PHIEUXUATKHO, CT_PHIEUXUATKHO, HAOHUT.
+Các đối tượng CSDL được nêu trong báo cáo:
+- Views: vw_ChiTietDonHang, vw_TonKhoTheoLo, vw_TonKhoNguyenLieu, vw_DoanhThuNgay.
+- Stored Procedures: sp_TaoDonHang, sp_CapNhatTrangThaiDon, sp_LapHoaDon, sp_ThongKeDoanhThu.
+- Triggers: trg_CT_DONHANG_KiemTra, trg_CT_PHIEUXUATKHO_KiemTraTon, trg_THANHTOAN_TichDiem.
+- Kiểu bảng: TVP_ChiTietDon.
+Quy tắc dữ liệu cần giữ
+- Mọi bảng cần khóa chính; các quan hệ cần khóa ngoại và ràng buộc phù hợp.
+- Dùng CHECK, UNIQUE, DEFAULT, NOT NULL để bảo vệ dữ liệu.
+- Không xóa vật lý sản phẩm/combo/nhân viên đã có giao dịch; chuyển trạng thái để giữ lịch sử.
+- Lưu đơn giá bán tại thời điểm giao dịch trong CT_DONHANG, không lấy giá hiện tại để ghi đè hóa đơn cũ.
+- Không cho phép đơn hàng có chi tiết rỗng hoặc một dòng đồng thời chọn cả sản phẩm và combo.
+- Các nghiệp vụ nhiều bước phải dùng transaction để tránh dữ liệu dở dang.
+- Tồn kho được tính từ các lô nhập đã duyệt, trừ số lượng xuất và hao hụt; không xuất vượt tồn hoặc xuất từ lô chưa được duyệt.
+- Thanh toán thành công mới phát sinh tích điểm; mỗi hóa đơn chỉ được tích điểm một lần.
+- Các đơn từ nền tảng giao đồ ăn bên thứ ba được nhân viên nhập vào hệ thống và đối soát cuối ngày; phạm vi tiểu luận không bao gồm tích hợp API trực tiếp với các nền tảng đó.
+8. Cài đặt và chạy dự án
+Yêu cầu môi trường
+- Microsoft SQL Server 2019 trở lên (Developer hoặc Express).
+- SQL Server Management Studio (SSMS).
+- Node.js LTS phiên bản 18 trở lên và npm.
+- Trình duyệt hiện đại.
+Bước 1: Tạo cơ sở dữ liệu
+1. Mở SSMS và kết nối tới SQL Server.
+2. Mở script Jollibee_CSDL.sql (nếu có trong repository).
+3. Chạy script để tạo JollibeeDB, các bảng, dữ liệu mẫu, Views, Stored Procedures và Triggers.
+4. Nếu dự án cung cấp tệp .bak, có thể khôi phục database bằng chức năng Restore Database trong SSMS.
+5. Tạo tài khoản SQL riêng cho ứng dụng và chỉ cấp quyền cần thiết trên JollibeeDB.
+Bước 2: Cấu hình biến môi trường
+Tại thư mục dự án, tạo .env từ .env.example (nếu tệp mẫu có sẵn):
+DB_HOST=localhost
+DB_USER=your_sql_user
+DB_PASS=your_sql_password
+DB_NAME=JollibeeDB
+DB_PORT=1433
+SESSION_SECRET=replace_with_a_long_random_secret
+PORT=3000
+Tên biến phải khớp với cách đọc cấu hình trong config/db.js và app.js của mã nguồn thực tế. Không đưa .env, mật khẩu hoặc khóa bí mật lên Git.
+Bước 3: Cài đặt thư viện và khởi chạy
+npm install
+npm start
+Nếu repository chưa khai báo script start, kiểm tra package.json và hướng dẫn chạy do dự án cung cấp; không tự giả định lệnh khởi động khác.
+Bước 4: Mở website
+Truy cập:
+http://localhost:3000
+Nếu cổng hoặc địa chỉ được cấu hình khác trong .env, sử dụng giá trị tương ứng.
+Tài khoản dữ liệu mẫu
+Báo cáo tiểu luận ghi nhận các tài khoản thử nghiệm nv01 (quản lý), nv02 (thu ngân), nv06 (bếp), nv08 (kho), mật khẩu mẫu Jollibee@123. Chỉ sử dụng nếu các tài khoản này thực sự tồn tại trong bộ dữ liệu SQL đi kèm. Hãy đổi mật khẩu trước khi triển khai; không dùng tài khoản mẫu trong môi trường thật.
+9. Kiểm thử
+Các ca kiểm thử cần bao phủ tối thiểu:
+- Đăng nhập đúng/sai và không tạo phiên khi đăng nhập thất bại.
+- Tài khoản không đủ quyền không truy cập được route quản trị.
+- Tạo đơn hợp lệ; kiểm tra hình thức phục vụ và dữ liệu bắt buộc.
+- Không thêm món ngừng bán; không sửa đơn giá lịch sử.
+- Chuyển trạng thái đơn tuần tự; hủy đơn sau khi vào bếp phải có duyệt.
+- Không lập hóa đơn trùng; từ chối khuyến mãi không đủ điều kiện.
+- Tích điểm đúng khi thanh toán thành công và không cộng lặp.
+- Không xuất kho vượt tồn hoặc từ lô nhập chưa duyệt.
+- Ràng buộc UNIQUE/CHECK/FOREIGN KEY hoạt động.
+- Báo cáo doanh thu và tệp PDF/Excel khớp với dữ liệu truy vấn.
+Báo cáo có danh sách 20 kịch bản kiểm thử; cần điền kết quả thực tế sau khi chạy trên môi trường của nhóm. Không đánh dấu kiểm thử là đạt nếu chưa thực hiện.
+10. Bảo mật và lưu ý phát triển
+- Không kết nối SQL Server trực tiếp từ trình duyệt.
+- Không nối chuỗi dữ liệu người dùng vào câu lệnh SQL; luôn dùng tham số.
+- Dùng middleware phía server để kiểm tra đăng nhập và vai trò.
+- Không trả mật khẩu hoặc hash mật khẩu về giao diện; không ghi bí mật vào log.
+- Dùng cơ chế băm mật khẩu phù hợp như bcrypt/Argon2 khi triển khai thực tế; không giữ mật khẩu mẫu.
+- Không commit .env, tệp backup chứa dữ liệu nhạy cảm hoặc thông tin đăng nhập.
+- Bảo vệ các thao tác thay đổi dữ liệu bằng xác thực, phân quyền và kiểm tra đầu vào ở cả ứng dụng lẫn CSDL.
+- Ưu tiên Stored Procedure cho nghiệp vụ nhiều bước; truy vấn đọc phải tham số hóa.
+- Giữ giao diện tiếng Việt có dấu và responsive.
+11. Phạm vi ngoài đề tài
+Theo báo cáo, hệ thống tập trung vào nghiệp vụ của một chi nhánh. Đề tài không đi sâu vào kế toán tài chính, tính lương nhân viên và không tích hợp API trực tiếp với các nền tảng giao đồ ăn bên thứ ba.
+12. Tài liệu liên quan
+Tài liệu phân tích nghiệp vụ, thiết kế CSDL, mô tả giao diện, truy vấn T-SQL và kịch bản kiểm thử được trình bày trong báo cáo tiểu luận học phần Hệ Cơ sở dữ liệu của nhóm.
