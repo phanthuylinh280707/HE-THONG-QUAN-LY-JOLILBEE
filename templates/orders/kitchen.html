@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Hàng đợi Bếp (KDS) — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-fire text-danger"></i> Màn hình Hàng đợi Bếp (KDS)</h2>
+        <div class="text-muted small">Dữ liệu đọc trực tiếp từ <code>vw_ChiTietDonHang</code> · Cập nhật qua <code>sp_CapNhatTrangThaiDon</code></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('order.kitchen_recipes') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-journal-text"></i> Tra cứu công thức</a>
+        <a href="{{ url_for('order.kitchen') }}" class="btn btn-jb btn-sm"><i class="bi bi-arrow-clockwise"></i> Làm mới</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for o in queue %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card border-0 shadow-sm kitchen-card h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="fw-bold fs-5 text-danger">Đơn #{{ o.MaDonHang }}</span>
+                    <span class="badge bg-light text-dark border ms-1">{{ o.TenKenh }}</span>
+                </div>
+                <span class="badge bg-{{ o.TrangThaiDon|badge }}">{{ o.TrangThaiDon }}</span>
+            </div>
+            <div class="card-body d-flex flex-column">
+                <div class="small text-muted mb-2">
+                    <i class="bi bi-clock"></i> {{ o.NgayDat|dt }} · <strong>{{ o.LoaiPhucVu }}</strong>
+                    {% if o.SoBan %}(Bàn {{ o.SoBan }}){% endif %}
+                    {% if o.SoThuTuMangDi %}(STT {{ o.SoThuTuMangDi }}){% endif %}
+                </div>
+                {% if o.GhiChu %}<div class="alert alert-warning py-1 px-2 small mb-2">{{ o.GhiChu }}</div>{% endif %}
+
+                <ul class="list-group list-group-flush mb-3">
+                    {% for ct in o.ChiTiet %}
+                    <li class="list-group-item px-0 py-1 d-flex justify-content-between align-items-start">
+                        <div>
+                            <strong>{{ ct.SoLuong }} ×</strong> {{ ct.TenMon }}
+                            {% if ct.GhiChuMon %}
+                                <div class="text-danger small fw-semibold"><i class="bi bi-exclamation-circle"></i> {{ ct.GhiChuMon }}</div>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                <div class="mt-auto">
+                    <form method="post" action="{{ url_for('order.kitchen_update_status', order_id=o.MaDonHang) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        {% if o.TrangThaiDon == 'Đã xác nhận' %}
+                            <input type="hidden" name="trang_thai_moi" value="Đang chế biến">
+                            <button class="btn btn-primary w-100" type="submit"><i class="bi bi-play-fill"></i> Bắt đầu chế biến</button>
+                        {% elif o.TrangThaiDon == 'Đang chế biến' %}
+                            <input type="hidden" name="trang_thai_moi" value="Đã hoàn thành">
+                            <button class="btn btn-success w-100" type="submit"><i class="bi bi-check2-all"></i> Đã hoàn thành chế biến</button>
+                        {% elif o.TrangThaiDon == 'Đã hoàn thành' %}
+                            <input type="hidden" name="trang_thai_moi" value="Sẵn sàng phục vụ/giao">
+                            <button class="btn btn-jb-yellow w-100" type="submit"><i class="bi bi-bell-fill"></i> Sẵn sàng phục vụ / giao</button>
+                        {% endif %}
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12">
+        <div class="alert alert-success text-center py-4">
+            <i class="bi bi-check-circle fs-3 d-block mb-2"></i>
+            Hiện không có đơn hàng nào đang chờ bếp chế biến!
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

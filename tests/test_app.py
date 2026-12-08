@@ -1,0 +1,234 @@
+"""Bộ kiểm thử tự động cho Website Quản lý Jollibee (Flask MVC).
+
+Bao phủ xác thực, phân quyền RBAC (TC01–TC03), bảo vệ CSRF, dịch mã lỗi SQL (TC04–TC18),
+giao diện công khai và xuất báo cáo Excel/PDF (TC19–TC20).
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import unittest
+from datetime import date, datetime
+from unittest.mock import patch
+
+from openpyxl import load_workbook
+
+# Đảm bảo import được từ thư mục dự án
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
+
+from app import create_app
+from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE_WAREHOUSE
+from utils.auth import hash_password, verify_password
+from utils.db import translate_sql_error
+from utils.exporters import build_revenue_excel, build_revenue_pdf
+
+
+SAMPLE_SHA256 = "707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da"
+
+
+class JollibeeWebTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = create_app({"TESTING": True, "CSRF_ENABLED": False, "SECRET_KEY": "test-secret"})
+        self.client = self.app.test_client()
+
+    def _login_as(self, emp_id: int, name: str, role: str) -> None:
+        with self.client.session_transaction() as sess:
+            sess["user"] = {
+                "MaNhanVien": emp_id,
+                "HoTen": name,
+                "TenDangNhap": f"nv0{emp_id}",
+                "MaChucVu": 1,
+                "TenChucVu": role,
+                "MoTaQuyen": "",
+            }
+
+    # --- 1. Kiểm thử băm & xác thực mật khẩu ---
+
+    def test_password_hashing_and_legacy_sha256(self) -> None:
+        self.assertTrue(verify_password("Jollibee@123", SAMPLE_SHA256))
+        self.assertFalse(verify_password("WrongPass", SAMPLE_SHA256))
+
+        bc_hash = hash_password("MatKhauMoi@2026")
+        self.assertTrue(bc_hash.startswith("$2"))
+        self.assertTrue(verify_password("MatKhauMoi@2026", bc_hash))
+        self.assertFalse(verify_password("Jollibee@123", bc_hash))
+
+    # --- 2. TC01 & TC02: Đăng nhập đúng / sai / nghỉ việc / bảo vệ ---
+
+    @patch("models.auth_model.find_employee_for_login")
+    def test_tc01_login_success_cashier(self, mock_find) -> None:
+        mock_find.return_value = {
+            "MaNhanVien": 2,
+            "HoTen": "Trần Thị Mai",
+            "TenDangNhap": "nv02",
+            "MatKhau": SAMPLE_SHA256,
+            "TrangThai": "Đang làm việc",
+            "MaChucVu": 2,
+            "TenChucVu": ROLE_CASHIER,
+            "MoTaQuyen": "Tạo đơn, lập hóa đơn",
+        }
+        res = self.client.post("/login", data={"username": "nv02", "password": "Jollibee@123"})
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/orders", res.location)
+        with self.client.session_transaction() as sess:
+            self.assertEqual(sess["user"]["TenDangNhap"], "nv02")
+            self.assertNotIn("MatKhau", sess["user"])
+
+    @patch("models.auth_model.find_employee_for_login")
+    def test_tc02_login_wrong_password_no_session(self, mock_find) -> None:
+        mock_find.return_value = {
+            "MaNhanVien": 2,
+            "HoTen": "Trần Thị Mai",
+            "TenDangNhap": "nv02",
+            "MatKhau": SAMPLE_SHA256,
+            "TrangThai": "Đang làm việc",
+            "MaChucVu": 2,
+            "TenChucVu": ROLE_CASHIER,
+            "MoTaQuyen": "",
+        }
+        res = self.client.post("/login", data={"username": "nv02", "password": "SaiMatKhau"})
+        self.assertEqual(res.status_code, 401)
+        with self.client.session_transaction() as sess:
+            self.assertNotIn("user", sess)
+
+    @patch("models.auth_model.find_employee_for_login")
+    def test_login_blocked_for_inactive_and_security(self, mock_find) -> None:
+        mock_find.return_value = {
+            "MaNhanVien": 12,
+            "HoTen": "Phan Thị Ngọc",
+            "TenDangNhap": "nv12",
+            "MatKhau": SAMPLE_SHA256,
+            "TrangThai": "Đã nghỉ việc",
+            "MaChucVu": 2,
+            "TenChucVu": ROLE_CASHIER,
+            "MoTaQuyen": "",
+        }
+        res = self.client.post("/login", data={"username": "nv12", "password": "Jollibee@123"})
+        self.assertEqual(res.status_code, 403)
+
+        mock_find.return_value["TrangThai"] = "Đang làm việc"
+        mock_find.return_value["TenChucVu"] = ROLE_SECURITY
+        res2 = self.client.post("/login", data={"username": "nv11", "password": "Jollibee@123"})
+        self.assertEqual(res2.status_code, 403)
+
+    # --- 3. TC03: Phân quyền RBAC phía server ---
+
+    def test_tc03_rbac_kitchen_denied_promotions_and_reports(self) -> None:
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        self.assertEqual(self.client.get("/admin/promotions").status_code, 403)
+        self.assertEqual(self.client.get("/reports").status_code, 403)
+        self.assertEqual(self.client.get("/inventory").status_code, 403)
+
+    def test_rbac_warehouse_cannot_approve_import(self) -> None:
+        self._login_as(8, "Bùi Thị Thu", ROLE_WAREHOUSE)
+        res = self.client.post("/inventory/imports/6/approve", data={"action": "Đã duyệt"})
+        self.assertEqual(res.status_code, 403)
+
+    def test_rbac_anonymous_redirected_to_login(self) -> None:
+        res = self.client.get("/reports")
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/login", res.location)
+
+    # --- 4. Bảo vệ CSRF ---
+
+    def test_csrf_blocks_post_without_token(self) -> None:
+        csrf_app = create_app({"TESTING": True, "CSRF_ENABLED": True, "SECRET_KEY": "csrf-secret"})
+        client = csrf_app.test_client()
+        res = client.post("/login", data={"username": "nv01", "password": "Jollibee@123"})
+        self.assertEqual(res.status_code, 400)
+
+    # --- 5. Giao diện công khai & Giỏ hàng ---
+
+    @patch("models.menu_model.list_promotions", return_value=[])
+    @patch("models.menu_model.list_combos", return_value=[])
+    @patch("models.menu_model.list_products", return_value=[])
+    @patch("models.menu_model.list_categories", return_value=[])
+    def test_public_home_and_menu_render(self, *_mocks) -> None:
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/menu").status_code, 200)
+        self.assertEqual(self.client.get("/track").status_code, 200)
+        self.assertEqual(self.client.get("/feedback").status_code, 200)
+
+    @patch("models.menu_model.get_product")
+    def test_cart_add_active_and_reject_stopped_product(self, mock_get_sp) -> None:
+        mock_get_sp.return_value = {"MaSP": 1, "TenSP": "Gà giòn", "DonGia": 39000, "TrangThai": "Đang bán"}
+        res = self.client.post("/cart/add", data={"kind": "product", "item_id": "1", "so_luong": "2"})
+        self.assertEqual(res.status_code, 302)
+        with self.client.session_transaction() as sess:
+            self.assertEqual(len(sess["cart"]), 1)
+            self.assertEqual(sess["cart"][0]["SoLuong"], 2)
+
+        # TC06: Chặn món ngừng bán
+        mock_get_sp.return_value = {"MaSP": 20, "TenSP": "Gà viên popcorn", "DonGia": 38000, "TrangThai": "Ngừng bán"}
+        self.client.post("/cart/add", data={"kind": "product", "item_id": "20", "so_luong": "1"})
+        with self.client.session_transaction() as sess:
+            self.assertEqual(len(sess["cart"]), 1)
+
+    # --- 6. Dịch mã lỗi SQL nghiệp vụ (TC05–TC18) ---
+
+    def test_sql_error_translation_for_business_rules(self) -> None:
+        cases = [
+            ("(50040) Không thể thêm món", 50040, "ngừng bán"),
+            ("(50041) Không được sửa đơn giá", 50041, "đơn giá"),
+            ("(50012) Hủy đơn cần duyệt", 50012, "Quản lý"),
+            ("(50013) Nhảy bước", 50013, "tuần tự"),
+            ("(50021) Lập hóa đơn trùng", 50021, "trùng"),
+            ("(50022) Khuyến mãi không đủ ĐK", 50022, "Khuyến mãi"),
+            ("(50050) Lô chưa duyệt", 50050, "chưa được duyệt"),
+            ("(50051) Xuất vượt tồn", 50051, "vượt quá"),
+            ("(2627) Violation of UNIQUE KEY UQ_KHACHHANG_SoDienThoai", 2627, "Số điện thoại"),
+            ("(547) CHECK constraint CK_DONHANG_NghiepVu1", 547, "số bàn"),
+            ("(547) DELETE statement conflicted with the REFERENCE constraint", 547, "Không thể xóa"),
+        ]
+        for raw, expected_code, keyword in cases:
+            err = translate_sql_error(Exception(raw))
+            self.assertEqual(err.code, expected_code)
+            self.assertIn(keyword.lower(), err.message.lower())
+
+    # --- 7. TC19 & TC20: Dashboard & Xuất báo cáo PDF/Excel ---
+
+    def test_tc19_tc20_excel_and_pdf_exporters(self) -> None:
+        by_day = [
+            {"Ngay": date(2026, 11, 23), "SoHoaDon": 7, "TongTienHang": 1272000, "TongGiamGia": 65288, "TongPhiGiao": 30000, "DoanhThu": 1236712},
+            {"Ngay": date(2026, 11, 24), "SoHoaDon": 5, "TongTienHang": 636000, "TongGiamGia": 25700, "TongPhiGiao": 35000, "DoanhThu": 645300},
+        ]
+        by_channel = [
+            {"TenKenh": "Tại quầy", "SoHoaDon": 8, "DoanhThu": 1017312},
+            {"TenKenh": "GrabFood", "SoHoaDon": 1, "DoanhThu": 344000},
+            {"TenKenh": "Ứng dụng Jollibee", "SoHoaDon": 1, "DoanhThu": 233000},
+            {"TenKenh": "ShopeeFood", "SoHoaDon": 1, "DoanhThu": 153700},
+            {"TenKenh": "Website", "SoHoaDon": 1, "DoanhThu": 134000},
+        ]
+
+        xlsx_stream = build_revenue_excel("2026-11-23", "2026-11-25", by_day, by_channel)
+        wb = load_workbook(xlsx_stream)
+        self.assertEqual(wb.sheetnames, ["DoanhThuTheoNgay", "DoanhThuTheoKenh"])
+        ws = wb["DoanhThuTheoNgay"]
+        # Dòng tổng cộng (hàng 8): 12 hóa đơn, tổng doanh thu 1.882.012 đ
+        self.assertEqual(ws["B8"].value, 12)
+        self.assertEqual(ws["F8"].value, 1882012)
+
+        pdf_stream = build_revenue_pdf("2026-11-23", "2026-11-25", by_day, by_channel)
+        pdf_bytes = pdf_stream.read()
+        self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf_bytes), 1500)
+
+    @patch("models.inventory_model.list_expiring_lots", return_value=[])
+    @patch("models.inventory_model.list_low_stock_alerts", return_value=[])
+    @patch("models.report_model.get_top_selling_products", return_value=[])
+    @patch("models.report_model.get_revenue_report_via_sp", return_value=([], []))
+    @patch("models.report_model.get_kpi_counters", return_value={})
+    @patch("models.report_model.get_default_report_date_range", return_value=("2026-11-23", "2026-11-25"))
+    def test_manager_dashboard_renders_200(self, *_mocks) -> None:
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.get("/reports")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Dashboard", res.get_data(as_text=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

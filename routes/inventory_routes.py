@@ -1,0 +1,384 @@
+"""Controller quản lý kho nguyên vật liệu, NCC, công thức, nhập – xuất theo lô và hao hụt."""
+
+from __future__ import annotations
+
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
+from config import INGREDIENT_GROUPS, LOSS_REASONS, ROLE_MANAGER, ROLE_WAREHOUSE
+from models import inventory_model, menu_model
+from utils.auth import current_user, role_required
+from utils.db import AppDBError
+
+inventory_bp = Blueprint("inventory", __name__, url_prefix="/inventory")
+
+
+@inventory_bp.route("")
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def overview():
+    ref_date = (request.args.get("ref_date") or "").strip() or None
+    try:
+        stocks = inventory_model.list_stock_by_ingredient()
+        lots = inventory_model.list_stock_by_lot(only_remaining=False)
+        low_alerts = inventory_model.list_low_stock_alerts(ref_date=ref_date)
+        expiring_lots = inventory_model.list_expiring_lots(days=7, ref_date=ref_date)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        stocks, lots, low_alerts, expiring_lots = [], [], [], []
+    return render_template(
+        "inventory/overview.html",
+        stocks=stocks,
+        lots=lots,
+        low_alerts=low_alerts,
+        expiring_lots=expiring_lots,
+        ref_date=ref_date or "",
+    )
+
+
+# --- 22. Nguyên vật liệu, NCC, Cung cấp & Công thức ---
+
+
+@inventory_bp.route("/ingredients", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def ingredients():
+    if request.method == "POST":
+        ten = (request.form.get("ten_nl") or "").strip()
+        nhom = request.form.get("nhom_nl") or INGREDIENT_GROUPS[0]
+        dvt = (request.form.get("don_vi_tinh") or "").strip()
+        ton_min_raw = (request.form.get("ton_toi_thieu") or "0").strip()
+        ghi_chu = (request.form.get("ghi_chu") or "").strip()
+        try:
+            ton_min = float(ton_min_raw)
+            if not ten or not dvt:
+                flash("Vui lòng nhập tên nguyên liệu và đơn vị tính.", "danger")
+            else:
+                inventory_model.create_ingredient(ten, nhom, dvt, ton_min, ghi_chu)
+                flash(f"Đã thêm nguyên vật liệu '{ten}'.", "success")
+                return redirect(url_for("inventory.ingredients"))
+        except ValueError:
+            flash("Mức tồn tối thiểu phải là số hợp lệ.", "danger")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+
+    try:
+        items = inventory_model.list_ingredients()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        items = []
+    return render_template("inventory/ingredients.html", ingredients=items, groups=INGREDIENT_GROUPS)
+
+
+@inventory_bp.route("/ingredients/<int:nl_id>/update", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def update_ingredient(nl_id: int):
+    ten = (request.form.get("ten_nl") or "").strip()
+    nhom = request.form.get("nhom_nl") or INGREDIENT_GROUPS[0]
+    dvt = (request.form.get("don_vi_tinh") or "").strip()
+    ton_min_raw = (request.form.get("ton_toi_thieu") or "0").strip()
+    ghi_chu = (request.form.get("ghi_chu") or "").strip()
+    try:
+        inventory_model.update_ingredient(nl_id, ten, nhom, dvt, float(ton_min_raw), ghi_chu)
+        flash("Đã cập nhật nguyên vật liệu.", "success")
+    except (ValueError, AppDBError) as exc:
+        flash(exc.message if isinstance(exc, AppDBError) else "Dữ liệu không hợp lệ.", "danger")
+    return redirect(url_for("inventory.ingredients"))
+
+
+@inventory_bp.route("/suppliers", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def suppliers():
+    if request.method == "POST":
+        ten = (request.form.get("ten_ncc") or "").strip()
+        dia_chi = (request.form.get("dia_chi") or "").strip()
+        sdt = (request.form.get("sdt") or "").strip()
+        nguoi_lh = (request.form.get("nguoi_lien_he") or "").strip()
+        dieu_khoan = (request.form.get("dieu_khoan") or "").strip()
+        ghi_chu = (request.form.get("ghi_chu") or "").strip()
+        if not ten or not dia_chi or not sdt:
+            flash("Vui lòng nhập đầy đủ tên, địa chỉ và số điện thoại nhà cung cấp.", "danger")
+        else:
+            try:
+                inventory_model.create_supplier(ten, dia_chi, sdt, nguoi_lh, dieu_khoan, ghi_chu)
+                flash(f"Đã thêm nhà cung cấp '{ten}'.", "success")
+                return redirect(url_for("inventory.suppliers"))
+            except AppDBError as exc:
+                flash(exc.message, "danger")
+
+    try:
+        supplier_list = inventory_model.list_suppliers()
+        supplies = inventory_model.list_supplies()
+        ingredients = inventory_model.list_ingredients()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        supplier_list, supplies, ingredients = [], [], []
+    return render_template(
+        "inventory/suppliers.html",
+        suppliers=supplier_list,
+        supplies=supplies,
+        ingredients=ingredients,
+    )
+
+
+@inventory_bp.route("/supplies", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def upsert_supply():
+    ncc_raw = request.form.get("ma_ncc") or ""
+    nl_raw = request.form.get("ma_nl") or ""
+    gia_raw = (request.form.get("gia_tham_khao") or "0").strip()
+    la_chinh = request.form.get("la_ncc_chinh") == "1"
+    tu_ngay = (request.form.get("hop_dong_tu") or "").strip() or None
+    den_ngay = (request.form.get("hop_dong_den") or "").strip() or None
+    if not ncc_raw.isdigit() or not nl_raw.isdigit() or not gia_raw.isdigit():
+        flash("Vui lòng chọn NCC, nguyên liệu và giá tham khảo hợp lệ.", "danger")
+    else:
+        try:
+            inventory_model.upsert_supply(int(ncc_raw), int(nl_raw), int(gia_raw), la_chinh, tu_ngay, den_ngay)
+            flash("Đã lưu thông tin cung ứng nguyên liệu.", "success")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+    return redirect(url_for("inventory.suppliers"))
+
+
+@inventory_bp.route("/recipes", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def recipes():
+    if request.method == "POST":
+        sp_raw = request.form.get("ma_sp") or ""
+        nl_raw = request.form.get("ma_nl") or ""
+        dm_raw = (request.form.get("dinh_muc") or "").strip()
+        try:
+            dm = float(dm_raw)
+            if not sp_raw.isdigit() or not nl_raw.isdigit() or dm <= 0:
+                flash("Vui lòng chọn món, nguyên liệu và định mức lớn hơn 0.", "danger")
+            else:
+                inventory_model.upsert_recipe(int(sp_raw), int(nl_raw), dm)
+                flash("Đã lưu định mức công thức chế biến.", "success")
+                return redirect(url_for("inventory.recipes"))
+        except ValueError:
+            flash("Định mức phải là số dương.", "danger")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+
+    try:
+        recipe_list = inventory_model.list_recipes()
+        products = menu_model.list_products(only_active=False)
+        ingredients = inventory_model.list_ingredients()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        recipe_list, products, ingredients = [], [], []
+    return render_template(
+        "inventory/recipes.html",
+        recipes=recipe_list,
+        products=products,
+        ingredients=ingredients,
+    )
+
+
+@inventory_bp.route("/recipes/delete", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def delete_recipe():
+    sp_raw = request.form.get("ma_sp") or ""
+    nl_raw = request.form.get("ma_nl") or ""
+    if sp_raw.isdigit() and nl_raw.isdigit():
+        try:
+            inventory_model.delete_recipe(int(sp_raw), int(nl_raw))
+            flash("Đã xóa dòng định mức khỏi công thức.", "info")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+    return redirect(url_for("inventory.recipes"))
+
+
+# --- 23. Phiếu nhập kho theo lô & duyệt phiếu ---
+
+
+@inventory_bp.route("/imports", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def imports():
+    user = current_user()
+    if request.method == "POST":
+        ma_ncc_raw = request.form.get("ma_ncc") or ""
+        ngay_nhap = (request.form.get("ngay_nhap") or "").strip() or None
+        ghi_chu = (request.form.get("ghi_chu") or "").strip()
+
+        nl_ids = request.form.getlist("ma_nl[]")
+        qtys = request.form.getlist("so_luong[]")
+        prices = request.form.getlist("don_gia[]")
+        nsxs = request.form.getlist("ngay_sx[]")
+        hsds = request.form.getlist("han_sd[]")
+
+        lots = []
+        for i in range(len(nl_ids)):
+            if not nl_ids[i].isdigit() or i >= len(hsds) or not hsds[i].strip():
+                continue
+            try:
+                sl = float(qtys[i])
+                dg = int(prices[i])
+            except (ValueError, IndexError):
+                continue
+            if sl <= 0 or dg < 0:
+                continue
+            lots.append(
+                {
+                    "MaNL": int(nl_ids[i]),
+                    "SoLuongNhap": sl,
+                    "DonGiaNhap": dg,
+                    "NgaySanXuat": nsxs[i].strip() if i < len(nsxs) and nsxs[i].strip() else None,
+                    "HanSuDung": hsds[i].strip(),
+                }
+            )
+
+        if not ma_ncc_raw.isdigit() or not lots:
+            flash("Vui lòng chọn nhà cung cấp và nhập ít nhất một lô hợp lệ có hạn sử dụng.", "danger")
+        else:
+            try:
+                ma_pn = inventory_model.create_import_receipt(
+                    int(ma_ncc_raw), int(user["MaNhanVien"]), ngay_nhap, ghi_chu, lots
+                )
+                flash(f"Đã lập phiếu nhập #{ma_pn} (trạng thái: Chờ duyệt — cần Quản lý duyệt để cộng tồn kho).", "success")
+                return redirect(url_for("inventory.import_detail", pn_id=ma_pn))
+            except AppDBError as exc:
+                flash(exc.message, "danger")
+
+    try:
+        receipts = inventory_model.list_import_receipts()
+        suppliers = inventory_model.list_suppliers()
+        ingredients = inventory_model.list_ingredients()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        receipts, suppliers, ingredients = [], [], []
+    return render_template(
+        "inventory/imports.html",
+        receipts=receipts,
+        suppliers=suppliers,
+        ingredients=ingredients,
+    )
+
+
+@inventory_bp.route("/imports/<int:pn_id>")
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def import_detail(pn_id: int):
+    try:
+        receipt = inventory_model.get_import_receipt(pn_id)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("inventory.imports"))
+    if not receipt:
+        flash(f"Không tìm thấy phiếu nhập #{pn_id}.", "warning")
+        return redirect(url_for("inventory.imports"))
+    return render_template("inventory/import_detail.html", receipt=receipt)
+
+
+@inventory_bp.route("/imports/<int:pn_id>/approve", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def approve_import(pn_id: int):
+    user = current_user()
+    action = request.form.get("action") or "Đã duyệt"
+    try:
+        inventory_model.approve_import_receipt(pn_id, int(user["MaNhanVien"]), action)
+        flash(f"Đã cập nhật phiếu nhập #{pn_id} sang trạng thái '{action}'.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.import_detail", pn_id=pn_id))
+
+
+# --- 24. Xuất kho kiểm soát tồn theo lô & Hao hụt ---
+
+
+@inventory_bp.route("/exports", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def exports():
+    user = current_user()
+    if request.method == "POST":
+        ly_do = (request.form.get("ly_do_xuat") or "").strip() or "Chế biến theo đơn"
+        nguoi_nhan = (request.form.get("nguoi_nhan") or "").strip()
+        lot_ids = request.form.getlist("ma_lo[]")
+        qtys = request.form.getlist("so_luong[]")
+
+        items: list[tuple[int, float]] = []
+        seen: set[int] = set()
+        for i in range(len(lot_ids)):
+            if not lot_ids[i].isdigit() or i >= len(qtys):
+                continue
+            try:
+                sl = float(qtys[i])
+            except ValueError:
+                continue
+            ma_lo = int(lot_ids[i])
+            if sl > 0 and ma_lo not in seen:
+                seen.add(ma_lo)
+                items.append((ma_lo, sl))
+
+        if not items:
+            flash("Vui lòng chọn ít nhất một lô và số lượng xuất lớn hơn 0.", "danger")
+        else:
+            try:
+                ma_px = inventory_model.create_export_receipt(ly_do, int(user["MaNhanVien"]), nguoi_nhan, items)
+                flash(f"Đã lập phiếu xuất kho #{ma_px}.", "success")
+                return redirect(url_for("inventory.exports"))
+            except AppDBError as exc:
+                flash(exc.message, "danger")
+
+    try:
+        receipts = inventory_model.list_export_receipts()
+        available_lots = inventory_model.list_stock_by_lot(only_remaining=True)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        receipts, available_lots = [], []
+    return render_template("inventory/exports.html", receipts=receipts, available_lots=available_lots)
+
+
+@inventory_bp.route("/exports/<int:px_id>/confirm", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def confirm_export(px_id: int):
+    try:
+        inventory_model.confirm_export_receipt(px_id)
+        flash(f"Đã xác nhận phiếu xuất kho #{px_id}.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.exports"))
+
+
+@inventory_bp.route("/losses", methods=["GET", "POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def losses():
+    user = current_user()
+    if request.method == "POST":
+        ma_lo_raw = request.form.get("ma_lo") or ""
+        sl_raw = (request.form.get("so_luong") or "").strip()
+        ly_do = request.form.get("ly_do") or LOSS_REASONS[0]
+        try:
+            sl = float(sl_raw)
+            if not ma_lo_raw.isdigit() or sl <= 0:
+                flash("Vui lòng chọn lô hợp lệ và số lượng hao hụt lớn hơn 0.", "danger")
+            else:
+                inventory_model.create_loss(int(ma_lo_raw), sl, ly_do, int(user["MaNhanVien"]))
+                flash("Đã ghi nhận hao hụt (chờ Quản lý phê duyệt).", "success")
+                return redirect(url_for("inventory.losses"))
+        except ValueError:
+            flash("Số lượng hao hụt phải là số dương.", "danger")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+
+    try:
+        loss_list = inventory_model.list_losses()
+        available_lots = inventory_model.list_stock_by_lot(only_remaining=True)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        loss_list, available_lots = [], []
+    return render_template(
+        "inventory/losses.html",
+        losses=loss_list,
+        available_lots=available_lots,
+        reasons=LOSS_REASONS,
+    )
+
+
+@inventory_bp.route("/losses/<int:hh_id>/approve", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def approve_loss(hh_id: int):
+    user = current_user()
+    try:
+        inventory_model.approve_loss(hh_id, int(user["MaNhanVien"]))
+        flash(f"Đã phê duyệt bản ghi hao hụt #{hh_id}.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.losses"))

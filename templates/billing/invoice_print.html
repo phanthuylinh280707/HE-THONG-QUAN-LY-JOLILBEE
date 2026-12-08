@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}In Hóa đơn #{{ inv.MaHoaDon }} — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 no-print">
+    <a href="{{ url_for('billing.list_invoices') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Danh sách hóa đơn</a>
+    <button onclick="window.print()" class="btn btn-jb"><i class="bi bi-printer-fill"></i> In hóa đơn (Ctrl+P)</button>
+</div>
+
+<div class="invoice-sheet">
+    <div class="text-center border-bottom pb-3 mb-3">
+        <h3 class="fw-bold text-danger mb-1">JOLLIBEE VIỆT NAM</h3>
+        <div class="fw-semibold">{{ STORE_NAME }}</div>
+        <div class="small text-muted">{{ STORE_ADDRESS }} | Hotline: {{ STORE_HOTLINE }}</div>
+        <h5 class="fw-bold mt-3 mb-0">HÓA ĐƠN BÁN HÀNG #{{ inv.MaHoaDon }}</h5>
+    </div>
+
+    <div class="row g-2 small mb-3">
+        <div class="col-sm-6">
+            <div><strong>Mã đơn hàng:</strong> #{{ inv.MaDonHang }}</div>
+            <div><strong>Ngày giờ lập:</strong> {{ inv.NgayLap|dt }}</div>
+            <div><strong>Thu ngân lập:</strong> {{ inv.NhanVienLap }}</div>
+            <div><strong>Kênh đặt:</strong> {{ inv.TenKenh }}</div>
+        </div>
+        <div class="col-sm-6 text-sm-end">
+            <div><strong>Hình thức:</strong> {{ inv.LoaiPhucVu }}
+                {% if inv.SoBan %}(Bàn {{ inv.SoBan }}){% endif %}
+                {% if inv.SoThuTuMangDi %}(STT {{ inv.SoThuTuMangDi }}){% endif %}
+            </div>
+            <div><strong>Khách hàng:</strong> {{ inv.TenKhachHang or 'Khách vãng lai' }}</div>
+            {% if inv.SDTKhach %}<div><strong>SĐT:</strong> {{ inv.SDTKhach }} {% if inv.TenHang %}({{ inv.TenHang }}){% endif %}</div>{% endif %}
+            {% if inv.TenKM %}<div><strong>Khuyến mãi:</strong> {{ inv.TenKM }}</div>{% endif %}
+        </div>
+    </div>
+
+    {% if inv.GiaoHang %}
+    <div class="p-2 bg-light rounded small mb-3">
+        <strong>Giao hàng:</strong> {{ inv.GiaoHang.TenNguoiNhan }} ({{ inv.GiaoHang.SoDienThoaiNhan }}) — {{ inv.GiaoHang.DiaChiGiao }}
+        {% if inv.GiaoHang.ThoiGianHenGiao %} | Hẹn giao: {{ inv.GiaoHang.ThoiGianHenGiao|dt }}{% endif %}
+    </div>
+    {% endif %}
+
+    <table class="table table-bordered table-sm mb-3">
+        <thead class="table-light">
+            <tr><th>#</th><th>Tên món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th></tr>
+        </thead>
+        <tbody>
+            {% for ct in inv.ChiTiet %}
+            <tr>
+                <td>{{ ct.STT }}</td>
+                <td>{{ ct.TenMon }}{% if ct.GhiChuMon %} <em class="text-muted small">({{ ct.GhiChuMon }})</em>{% endif %}</td>
+                <td class="text-center">{{ ct.SoLuong }}</td>
+                <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
+                <td class="text-end">{{ ct.ThanhTien|vnd }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="row justify-content-end">
+        <div class="col-sm-6">
+            <table class="table table-sm table-borderless mb-0">
+                <tr><td>Tổng tiền hàng:</td><td class="text-end fw-semibold">{{ inv.TongTienHang|vnd }}</td></tr>
+                <tr><td>Giảm giá (KM + Thành viên):</td><td class="text-end text-success">-{{ inv.TienGiamGia|vnd }}</td></tr>
+                <tr><td>Phí giao hàng:</td><td class="text-end">{{ inv.PhiGiaoHang|vnd }}</td></tr>
+                <tr class="border-top fs-5 fw-bold text-danger"><td>TỔNG THANH TOÁN:</td><td class="text-end">{{ inv.TongThanhToan|vnd }}</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="border-top mt-3 pt-3 small">
+        <div class="fw-semibold mb-1">Thông tin thanh toán:</div>
+        {% for tt in inv.ThanhToan %}
+        <div>• {{ tt.PhuongThuc }} — {{ tt.SoTien|vnd }} ({{ tt.TrangThai }}) {% if tt.MaThamChieu %}| Mã TC: <code>{{ tt.MaThamChieu }}</code>{% endif %}</div>
+        {% endfor %}
+        {% if inv.DiemCong %}
+        <div class="text-success mt-2 fw-semibold">★ Điểm thành viên được cộng từ hóa đơn này: +{{ inv.DiemCong.SoDiem }} điểm (Tổng hiện tại: {{ inv.DiemTichLuy|num }} điểm)</div>
+        {% endif %}
+    </div>
+
+    <div class="text-center small text-muted mt-4 pt-2 border-top">
+        Cảm ơn quý khách đã thưởng thức tại Jollibee 156 Nguyễn Huệ, Huế! Hẹn gặp lại!
+    </div>
+</div>
+{% endblock %}

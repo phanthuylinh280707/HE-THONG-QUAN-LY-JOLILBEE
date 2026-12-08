@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Đơn hàng #{{ order.MaDonHang }} — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0">
+            Đơn hàng <span class="text-danger">#{{ order.MaDonHang }}</span>
+            <span class="badge bg-{{ order.TrangThaiDon|badge }} fs-6 ms-2">{{ order.TrangThaiDon }}</span>
+        </h2>
+        <div class="text-muted small">Đặt lúc {{ order.NgayDat|dt }} · Kênh: <strong>{{ order.TenKenh }}</strong> · Tiếp nhận: {{ order.NhanVienTiepNhan }}</div>
+    </div>
+    <div class="d-flex gap-2">
+        {% if order.HoaDon and current_user.TenChucVu in [ROLE_CASHIER, ROLE_MANAGER] %}
+            <a href="{{ url_for('billing.invoice_print', invoice_id=order.HoaDon.MaHoaDon) }}" class="btn btn-success"><i class="bi bi-printer"></i> In HĐ #{{ order.HoaDon.MaHoaDon }}</a>
+        {% elif order.TrangThaiDon != 'Đã hủy' and current_user.TenChucVu in [ROLE_CASHIER, ROLE_MANAGER] %}
+            <a href="{{ url_for('billing.create_invoice', order_id=order.MaDonHang) }}" class="btn btn-jb"><i class="bi bi-receipt"></i> Lập hóa đơn &amp; Thanh toán</a>
+        {% endif %}
+        <a href="{{ url_for('order.list_orders') }}" class="btn btn-outline-secondary">Quay lại</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <!-- Chi tiết món -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white fw-bold">Chi tiết món / Combo (Đơn giá khóa theo thời điểm bán)</div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>STT</th><th>Tên món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá bán</th><th class="text-end">Thành tiền</th><th>Ghi chú</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for ct in order.ChiTiet %}
+                        <tr>
+                            <td>{{ ct.STT }}</td>
+                            <td class="fw-semibold">{{ ct.TenMon }}</td>
+                            <td class="text-center">{{ ct.SoLuong }}</td>
+                            <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
+                            <td class="text-end fw-bold text-danger">{{ ct.ThanhTien|vnd }}</td>
+                            <td class="small text-muted">{{ ct.GhiChuMon or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <th colspan="4" class="text-end">Tổng tiền hàng:</th>
+                            <th class="text-end fs-5 text-danger">{{ order.TamTinh|vnd }}</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <!-- Điều chỉnh đơn hàng (Thêm món / Đổi địa chỉ) -->
+        {% if order.TrangThaiDon not in ['Đã phục vụ/Đã giao', 'Đã hủy'] and current_user.TenChucVu in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-pencil-square text-danger"></i> Điều chỉnh đơn hàng (Lưu vết NHATKY_DONHANG)</div>
+            <div class="card-body">
+                {% if not order.HoaDon %}
+                <form method="post" action="{{ url_for('order.adjust_order', order_id=order.MaDonHang) }}" class="row g-2 align-items-end mb-3">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="add_item">
+                    <div class="col-md-2">
+                        <label class="form-label small">Loại</label>
+                        <select name="kind" class="form-select form-select-sm"><option value="sp">Sản phẩm</option><option value="combo">Combo</option></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Món / Combo thêm</label>
+                        <select name="item_id" class="form-select form-select-sm">
+                            <optgroup label="Sản phẩm">{% for sp in products %}<option value="{{ sp.MaSP }}">{{ sp.TenSP }} ({{ sp.DonGia|vnd }})</option>{% endfor %}</optgroup>
+                            <optgroup label="Combo">{% for cb in combos %}<option value="{{ cb.MaCombo }}">[CB] {{ cb.TenCombo }} ({{ cb.GiaCombo|vnd }})</option>{% endfor %}</optgroup>
+                        </select>
+                    </div>
+                    <div class="col-md-1"><label class="form-label small">SL</label><input type="number" name="so_luong" value="1" min="1" class="form-control form-control-sm"></div>
+                    <div class="col-md-3"><label class="form-label small">Lý do</label><input type="text" name="ly_do" class="form-control form-control-sm" placeholder="Khách gọi thêm"></div>
+                    <div class="col-md-2"><button class="btn btn-outline-danger btn-sm w-100" type="submit">Thêm món</button></div>
+                </form>
+                {% endif %}
+
+                {% if order.GiaoHang %}
+                <form method="post" action="{{ url_for('order.adjust_order', order_id=order.MaDonHang) }}" class="row g-2 align-items-end border-top pt-3">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="change_address">
+                    <div class="col-md-5"><label class="form-label small">Địa chỉ giao mới</label><input type="text" name="dia_chi_moi" class="form-control form-control-sm" value="{{ order.GiaoHang.DiaChiGiao }}" required></div>
+                    <div class="col-md-3"><label class="form-label small">Ghi chú đường</label><input type="text" name="ghi_chu_duong" class="form-control form-control-sm" value="{{ order.GiaoHang.GhiChuDuongDi or '' }}"></div>
+                    <div class="col-md-2"><label class="form-label small">Lý do</label><input type="text" name="ly_do" class="form-control form-control-sm" placeholder="Khách đổi ĐC"></div>
+                    <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Đổi địa chỉ</button></div>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Nhật ký đơn hàng -->
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-clock-history text-danger"></i> Nhật ký truy vết đơn hàng (NHATKY_DONHANG)</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light"><tr><th>Thời gian</th><th>Thao tác</th><th>Cũ → Mới</th><th>Lý do</th><th>Thực hiện / Duyệt</th></tr></thead>
+                    <tbody>
+                        {% for nk in order.NhatKy %}
+                        <tr>
+                            <td class="small">{{ nk.ThoiGian|dt }}</td>
+                            <td><span class="badge bg-light text-dark border">{{ nk.LoaiThaoTac }}</span></td>
+                            <td class="small">{{ nk.GiaTriCu or '—' }} → <strong>{{ nk.GiaTriMoi }}</strong></td>
+                            <td class="small text-muted">{{ nk.LyDo or '—' }}</td>
+                            <td class="small">{{ nk.NguoiThucHien }}{% if nk.NguoiDuyet %} <span class="text-success">(Duyệt: {{ nk.NguoiDuyet }})</span>{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <!-- Chuyển trạng thái & Hủy đơn -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-arrow-right-circle"></i> Xử lý trạng thái (sp_CapNhatTrangThaiDon)</div>
+            <div class="card-body">
+                {% if next_status %}
+                <form method="post" action="{{ url_for('order.update_status', order_id=order.MaDonHang) }}" class="mb-3">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="trang_thai_moi" value="{{ next_status }}">
+                    <input type="text" name="ly_do" class="form-control form-control-sm mb-2" placeholder="Ghi chú chuyển bước (tùy chọn)">
+                    <button type="submit" class="btn btn-jb w-100">
+                        Chuyển sang: <strong>{{ next_status }}</strong>
+                    </button>
+                </form>
+                {% else %}
+                    <div class="alert alert-light border small mb-3">Đơn hàng đã ở trạng thái cuối ({{ order.TrangThaiDon }}).</div>
+                {% endif %}
+
+                {% if order.TrangThaiDon not in ['Đã phục vụ/Đã giao', 'Đã hủy'] %}
+                <form method="post" action="{{ url_for('order.update_status', order_id=order.MaDonHang) }}" class="border-top pt-3">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="trang_thai_moi" value="Đã hủy">
+                    <div class="fw-semibold text-danger small mb-2">Hủy đơn hàng</div>
+                    <input type="text" name="ly_do" class="form-control form-control-sm mb-2" placeholder="Nhập lý do hủy đơn..." required>
+                    {% if current_user.TenChucVu != ROLE_MANAGER %}
+                    <div class="small text-muted mb-2">Lưu ý: Nếu đơn đã vào bếp, bắt buộc Quản lý trực tiếp đăng nhập duyệt hủy.</div>
+                    {% endif %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100" onclick="return confirm('Xác nhận hủy đơn hàng #{{ order.MaDonHang }}?')">
+                        <i class="bi bi-x-circle"></i> Hủy đơn hàng
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Thông tin phục vụ / khách / giao hàng -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white fw-bold">Thông tin phục vụ &amp; Khách hàng</div>
+            <div class="card-body small">
+                <div><strong>Hình thức:</strong> {{ order.LoaiPhucVu }}
+                    {% if order.SoBan %} (Bàn {{ order.SoBan }}){% endif %}
+                    {% if order.SoThuTuMangDi %} (STT {{ order.SoThuTuMangDi }}){% endif %}
+                </div>
+                <div><strong>Khách hàng:</strong> {{ order.TenKhachHang or 'Khách vãng lai' }} {% if order.SDTKhach %}({{ order.SDTKhach }}){% endif %}</div>
+                {% if order.TenHang %}
+                    <div><strong>Thành viên:</strong> <span class="badge bg-warning text-dark">Hạng {{ order.TenHang }} (Giảm {{ order.TyLeUuDai }}%)</span></div>
+                {% endif %}
+                {% if order.GhiChu %}<div class="mt-2"><strong>Ghi chú:</strong> {{ order.GhiChu }}</div>{% endif %}
+
+                {% if order.GiaoHang %}
+                <hr>
+                <div class="fw-bold text-danger mb-1"><i class="bi bi-bicycle"></i> Giao hàng tận nơi</div>
+                <div><strong>Người nhận:</strong> {{ order.GiaoHang.TenNguoiNhan }} ({{ order.GiaoHang.SoDienThoaiNhan }})</div>
+                <div><strong>Địa chỉ:</strong> {{ order.GiaoHang.DiaChiGiao }}</div>
+                {% if order.GiaoHang.GhiChuDuongDi %}<div><strong>Ghi chú đường:</strong> {{ order.GiaoHang.GhiChuDuongDi }}</div>{% endif %}
+                <div><strong>Phí giao:</strong> {{ order.GiaoHang.PhiGiaoHang|vnd }}</div>
+                <div><strong>NV giao:</strong> {{ order.GiaoHang.NhanVienGiao or 'Chưa phân công' }}</div>
+                {% if order.GiaoHang.ThoiGianGiaoThucTe %}<div><strong>Giao lúc:</strong> {{ order.GiaoHang.ThoiGianGiaoThucTe|dt }}</div>{% endif %}
+                {% endif %}
+            </div>
+        </div>
+
+        {% if order.HoaDon %}
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-success text-white fw-bold">Hóa đơn #{{ order.HoaDon.MaHoaDon }}</div>
+            <div class="card-body small">
+                <div class="d-flex justify-content-between"><span>Tiền hàng:</span><strong>{{ order.HoaDon.TongTienHang|vnd }}</strong></div>
+                <div class="d-flex justify-content-between text-success"><span>Giảm giá:</span><strong>-{{ order.HoaDon.TienGiamGia|vnd }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Phí giao:</span><strong>{{ order.HoaDon.PhiGiaoHang|vnd }}</strong></div>
+                <hr class="my-2">
+                <div class="d-flex justify-content-between fs-6 text-danger"><span>Thanh toán:</span><strong>{{ order.HoaDon.TongThanhToan|vnd }}</strong></div>
+                {% for tt in order.ThanhToan %}
+                <div class="mt-2 p-2 bg-light rounded">
+                    <div><strong>{{ tt.PhuongThuc }}</strong> — <span class="badge bg-{{ tt.TrangThai|badge }}">{{ tt.TrangThai }}</span></div>
+                    {% if tt.MaThamChieu %}<div class="text-muted">Mã tham chiếu: <code>{{ tt.MaThamChieu }}</code></div>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Phiếu nhập kho theo lô — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-box-arrow-in-down text-danger"></i> Quản lý Nhập kho theo lô &amp; Hạn sử dụng</h2>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <h5 class="fw-bold text-danger mb-3">Lập phiếu nhập kho mới (Trạng thái ban đầu: Chờ duyệt)</h5>
+    <div class="row g-2 mb-3">
+        <div class="col-md-5">
+            <label class="form-label small">Nhà cung cấp *</label>
+            <select name="ma_ncc" class="form-select">{% for n in suppliers %}<option value="{{ n.MaNCC }}">{{ n.TenNCC }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-3"><label class="form-label small">Ngày nhập</label><input type="date" name="ngay_nhap" class="form-control"></div>
+        <div class="col-md-4"><label class="form-label small">Ghi chú</label><input type="text" name="ghi_chu" class="form-control" placeholder="VD: Nhập đầu tuần"></div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-semibold">Chi tiết từng lô hàng nhập (CT_PHIEUNHAPKHO):</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-add-row="importLotsContainer"><i class="bi bi-plus"></i> Thêm lô</button>
+    </div>
+    <div id="importLotsContainer" class="d-flex flex-column gap-2 mb-3">
+        <div class="row g-2 align-items-end dynamic-row">
+            <div class="col-md-3">
+                <label class="form-label small">Nguyên liệu</label>
+                <select name="ma_nl[]" class="form-select form-select-sm">{% for nl in ingredients %}<option value="{{ nl.MaNL }}">{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>{% endfor %}</select>
+            </div>
+            <div class="col-md-2"><label class="form-label small">Số lượng *</label><input type="number" step="0.01" min="0.01" name="so_luong[]" value="10" data-default="10" class="form-control form-control-sm" required></div>
+            <div class="col-md-2"><label class="form-label small">Đơn giá nhập *</label><input type="number" min="0" name="don_gia[]" value="50000" data-default="50000" class="form-control form-control-sm" required></div>
+            <div class="col-md-2"><label class="form-label small">Ngày SX</label><input type="date" name="ngay_sx[]" class="form-control form-control-sm"></div>
+            <div class="col-md-2"><label class="form-label small">Hạn sử dụng *</label><input type="date" name="han_sd[]" class="form-control form-control-sm" required></div>
+            <div class="col-md-1 text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row><i class="bi bi-x"></i></button></div>
+        </div>
+    </div>
+    <div class="text-end"><button class="btn btn-jb" type="submit">Lập phiếu nhập kho</button></div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã PN</th><th>Ngày nhập</th><th>Nhà cung cấp</th><th>NV lập</th><th>Số lô</th><th class="text-end">Tổng giá trị</th><th>Trạng thái duyệt</th><th class="text-end">Chi tiết</th></tr></thead>
+            <tbody>
+                {% for r in receipts %}
+                <tr>
+                    <td class="fw-bold text-danger">#{{ r.MaPhieuNhap }}</td>
+                    <td>{{ r.NgayNhap|d }}</td>
+                    <td>{{ r.TenNCC }}</td>
+                    <td>{{ r.NhanVienNhap }}</td>
+                    <td>{{ r.SoLo }} lô</td>
+                    <td class="text-end fw-semibold">{{ r.TongGiaTri|vnd }}</td>
+                    <td>
+                        <span class="badge bg-{{ r.TrangThaiDuyet|badge }}">{{ r.TrangThaiDuyet }}</span>
+                        {% if r.NhanVienDuyet %}<div class="text-muted">Duyệt: {{ r.NhanVienDuyet }} ({{ r.NgayDuyet|d }})</div>{% endif %}
+                    </td>
+                    <td class="text-end"><a href="{{ url_for('inventory.import_detail', pn_id=r.MaPhieuNhap) }}" class="btn btn-outline-primary btn-sm">Xem / Duyệt</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

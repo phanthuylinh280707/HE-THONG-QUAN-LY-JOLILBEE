@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Ghi nhận Hao hụt — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-exclamation-triangle-fill text-warning"></i> Ghi nhận &amp; Duyệt Hao hụt nguyên liệu (HAOHUT)</h2>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small">Lô nguyên liệu *</label>
+            <select name="ma_lo" class="form-select">
+                {% for l in available_lots %}
+                <option value="{{ l.MaLo }}">Lô #{{ l.MaLo }} — {{ l.TenNL }} (Còn {{ l.ConLai|num }} {{ l.DonViTinh }} | HSD {{ l.HanSuDung|d }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2"><label class="form-label small">SL hao hụt *</label><input type="number" step="0.01" min="0.01" name="so_luong" class="form-control" required></div>
+        <div class="col-md-3">
+            <label class="form-label small">Lý do hao hụt *</label>
+            <select name="ly_do" class="form-select">{% for r in reasons %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-md-2"><button class="btn btn-jb w-100" type="submit">Ghi nhận</button></div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã</th><th>Ngày</th><th>Lô / Nguyên liệu</th><th class="text-end">SL hao hụt</th><th>Lý do</th><th>Người ghi / Duyệt</th><th class="text-end">Phê duyệt</th></tr></thead>
+            <tbody>
+                {% for h in losses %}
+                <tr>
+                    <td class="fw-bold">#{{ h.MaHaoHut }}</td>
+                    <td>{{ h.NgayGhiNhan|d }}</td>
+                    <td>Lô #{{ h.MaLo }} — <strong>{{ h.TenNL }}</strong></td>
+                    <td class="text-end fw-bold text-danger">{{ h.SoLuongHaoHut|num }} {{ h.DonViTinh }}</td>
+                    <td><span class="badge bg-warning text-dark">{{ h.LyDo }}</span></td>
+                    <td>Ghi: {{ h.NguoiGhiNhan }}{% if h.NguoiDuyet %}<div class="text-success">Duyệt: {{ h.NguoiDuyet }}</div>{% endif %}</td>
+                    <td class="text-end">
+                        {% if not h.NguoiDuyet and current_user.TenChucVu == ROLE_MANAGER %}
+                        <form method="post" action="{{ url_for('inventory.approve_loss', hh_id=h.MaHaoHut) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-success btn-sm" type="submit">Duyệt hao hụt</button>
+                        </form>
+                        {% elif not h.NguoiDuyet %}
+                            <span class="badge bg-warning text-dark">Chờ QL duyệt</span>
+                        {% else %}
+                            <span class="badge bg-success">Đã duyệt</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

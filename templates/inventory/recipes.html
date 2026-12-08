@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Công thức định mức — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-journal-code text-danger"></i> Công thức chế biến &amp; Định mức tiêu hao (CONGTHUC)</h2>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4"><label class="form-label small">Sản phẩm</label><select name="ma_sp" class="form-select">{% for sp in products %}<option value="{{ sp.MaSP }}">{{ sp.TenSP }} ({{ sp.DonViTinh }})</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label small">Nguyên liệu</label><select name="ma_nl" class="form-select">{% for nl in ingredients %}<option value="{{ nl.MaNL }}">{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label small">Định mức / 1 phần *</label><input type="number" step="0.0001" min="0.0001" name="dinh_muc" class="form-control" required placeholder="VD: 0.15"></div>
+        <div class="col-md-2"><button class="btn btn-jb w-100" type="submit">Lưu định mức</button></div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Sản phẩm</th><th>Nguyên liệu</th><th class="text-end">Định mức</th><th class="text-end">Xóa</th></tr></thead>
+            <tbody>
+                {% for r in recipes %}
+                <tr>
+                    <td class="fw-semibold">{{ r.TenSP }} ({{ r.DonViSP }})</td>
+                    <td>{{ r.TenNL }}</td>
+                    <td class="text-end fw-bold text-danger">{{ r.DinhMuc|num }} {{ r.DonViNL }}</td>
+                    <td class="text-end">
+                        <form method="post" action="{{ url_for('inventory.delete_recipe') }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="ma_sp" value="{{ r.MaSP }}">
+                            <input type="hidden" name="ma_nl" value="{{ r.MaNL }}">
+                            <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

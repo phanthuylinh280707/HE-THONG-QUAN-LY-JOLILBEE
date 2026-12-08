@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Thành viên &amp; Tích điểm — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-award-fill text-warning"></i> Chương trình Thẻ thành viên Jollibee</h2>
+
+<!-- Bảng hạng thành viên -->
+<div class="row g-3 mb-4">
+    {% for t in tiers %}
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card h-100 text-center p-3">
+            <div class="fw-bold text-danger fs-5">{{ t.TenHang }}</div>
+            <div class="small text-muted">Từ {{ t.DiemToiThieu|num }} điểm</div>
+            <div class="badge bg-warning text-dark mt-2 align-self-center">Ưu đãi {{ t.TyLeUuDai }}%</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="row g-4">
+    <!-- Tra cứu thẻ thành viên -->
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-search text-danger"></i> Tra cứu điểm, hạng thành viên &amp; lịch sử điểm</div>
+            <div class="card-body">
+                <form method="get" action="{{ url_for('public.member_portal') }}" class="input-group mb-3">
+                    <input type="text" name="phone" class="form-control" value="{{ phone }}" placeholder="Nhập số điện thoại thành viên (VD: 0912000001)" required>
+                    <button type="submit" class="btn btn-jb">Tra cứu</button>
+                </form>
+
+                {% if profile %}
+                <div class="p-3 bg-warning bg-opacity-10 rounded-3 border border-warning mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-0">{{ profile.HoTen }}</h5>
+                            <div class="small text-muted">SĐT: {{ profile.SoDienThoai }} {% if profile.Email %}| {{ profile.Email }}{% endif %}</div>
+                        </div>
+                        <div class="text-end">
+                            <span class="badge bg-danger fs-6">Hạng {{ profile.TenHang or 'Chưa mở thẻ' }} ({{ profile.TyLeUuDai or 0 }}%)</span>
+                            <div class="fw-bold text-danger fs-4">{{ (profile.DiemTichLuy or 0)|num }} điểm</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sổ địa chỉ -->
+                <h6 class="fw-bold mt-3"><i class="bi bi-geo-alt text-danger"></i> Sổ địa chỉ giao hàng ({{ profile.DiaChi|length }})</h6>
+                <ul class="list-group mb-3">
+                    {% for dc in profile.DiaChi %}
+                    <li class="list-group-item d-flex justify-content-between align-items-start">
+                        <div>
+                            <strong>{{ dc.TenNguoiNhan }}</strong> ({{ dc.SoDienThoaiNhan }})
+                            <div class="small">{{ dc.DiaChiChiTiet }}</div>
+                            {% if dc.GhiChuDuongDi %}<div class="small text-muted">{{ dc.GhiChuDuongDi }}</div>{% endif %}
+                        </div>
+                        {% if dc.LaMacDinh %}<span class="badge bg-success">Mặc định</span>{% endif %}
+                    </li>
+                    {% else %}
+                    <li class="list-group-item text-muted small">Chưa lưu địa chỉ giao hàng nào.</li>
+                    {% endfor %}
+                </ul>
+
+                <form method="post" action="{{ url_for('public.member_add_address') }}" class="border rounded-3 p-3 bg-light mb-4">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="ma_khach_hang" value="{{ profile.MaKhachHang }}">
+                    <input type="hidden" name="phone" value="{{ profile.SoDienThoai }}">
+                    <div class="fw-semibold small mb-2">Thêm địa chỉ giao hàng mới</div>
+                    <div class="row g-2">
+                        <div class="col-md-6"><input type="text" name="ten_nguoi_nhan" class="form-control form-control-sm" placeholder="Tên người nhận" value="{{ profile.HoTen }}" required></div>
+                        <div class="col-md-6"><input type="text" name="sdt_nhan" class="form-control form-control-sm" placeholder="SĐT nhận" value="{{ profile.SoDienThoai }}" required></div>
+                        <div class="col-12"><input type="text" name="dia_chi" class="form-control form-control-sm" placeholder="Địa chỉ chi tiết" required></div>
+                        <div class="col-md-8"><input type="text" name="ghi_chu" class="form-control form-control-sm" placeholder="Ghi chú đường đi"></div>
+                        <div class="col-md-4 d-flex align-items-center justify-content-between">
+                            <div class="form-check small"><input class="form-check-input" type="checkbox" name="la_mac_dinh" value="1" id="defAddr"><label class="form-check-label" for="defAddr">Mặc định</label></div>
+                            <button class="btn btn-jb btn-sm" type="submit">Lưu</button>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Lịch sử điểm -->
+                <h6 class="fw-bold"><i class="bi bi-clock-history text-danger"></i> Lịch sử tích / trừ điểm</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead class="table-light"><tr><th>Thời gian</th><th>Lý do</th><th>HĐ</th><th class="text-end">Số điểm</th><th>Hết hạn</th></tr></thead>
+                        <tbody>
+                            {% for ls in profile.LichSuDiem %}
+                            <tr>
+                                <td class="small">{{ ls.ThoiGian|dt }}</td>
+                                <td>{{ ls.LyDo }}</td>
+                                <td>{{ ('#' ~ ls.MaHoaDon) if ls.MaHoaDon else '—' }}</td>
+                                <td class="text-end fw-bold {{ 'text-success' if ls.SoDiem > 0 else 'text-danger' }}">{{ '+' if ls.SoDiem > 0 else '' }}{{ ls.SoDiem }}</td>
+                                <td class="small text-muted">{{ ls.NgayHetHan|d }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" class="text-muted small">Chưa có biến động điểm.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Đăng ký thành viên mới -->
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-person-plus"></i> Đăng ký thẻ thành viên mới</div>
+            <div class="card-body">
+                <p class="small text-muted">Mỗi 1.000đ thanh toán thành công được cộng tự động 1 điểm (hiệu lực 2 năm) và nâng hạng tức thì.</p>
+                <form method="post" action="{{ url_for('public.member_register') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
+                        <input type="text" name="ho_ten" class="form-control" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
+                        <input type="text" name="sdt" class="form-control" required placeholder="Duy nhất cho mỗi khách hàng">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Email</label>
+                        <input type="email" name="email" class="form-control">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Địa chỉ giao hàng mặc định</label>
+                        <input type="text" name="dia_chi" class="form-control" placeholder="Tùy chọn">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ghi chú đường đi</label>
+                        <input type="text" name="ghi_chu_duong" class="form-control">
+                    </div>
+                    <button type="submit" class="btn btn-jb w-100">Đăng ký ngay</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

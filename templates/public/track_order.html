@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Tra cứu đơn hàng — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-search text-danger"></i> Tra cứu đơn hàng &amp; Lịch sử mua hàng</h2>
+<p class="text-muted">Nhập <strong>mã đơn hàng</strong>, <strong>mã hóa đơn</strong> hoặc <strong>số điện thoại khách hàng</strong> (ví dụ: <code>0912000001</code> hoặc <code>15</code>).</p>
+
+<form method="get" action="{{ url_for('public.track_order') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="input-group">
+        <input type="text" name="q" class="form-control form-control-lg" value="{{ keyword }}" placeholder="Nhập mã đơn hàng, mã hóa đơn hoặc số điện thoại...">
+        <button type="submit" class="btn btn-jb px-4"><i class="bi bi-search"></i> Tra cứu</button>
+    </div>
+</form>
+
+{% if searched %}
+    {% if orders %}
+        <div class="row g-3">
+            {% for o in orders %}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <span class="fw-bold fs-5 text-danger">Đơn hàng #{{ o.MaDonHang }}</span>
+                            {% if o.MaHoaDon %}<span class="badge bg-light text-dark border ms-2">Hóa đơn #{{ o.MaHoaDon }}</span>{% endif %}
+                            <span class="text-muted small ms-2">{{ o.NgayDat|dt }}</span>
+                        </div>
+                        <span class="badge bg-{{ o.TrangThaiDon|badge }} fs-6">{{ o.TrangThaiDon }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2 small text-muted mb-3">
+                            <div class="col-sm-4"><strong>Kênh đặt:</strong> {{ o.TenKenh }}</div>
+                            <div class="col-sm-4"><strong>Phục vụ:</strong> {{ o.LoaiPhucVu }}
+                                {% if o.SoBan %}(Bàn {{ o.SoBan }}){% endif %}
+                                {% if o.SoThuTuMangDi %}(STT {{ o.SoThuTuMangDi }}){% endif %}
+                            </div>
+                            <div class="col-sm-4 text-sm-end">
+                                <strong>Tổng tiền:</strong>
+                                <span class="text-danger fw-bold fs-6">{{ (o.TongThanhToan if o.TongThanhToan is not none else o.TamTinh)|vnd }}</span>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead class="table-light">
+                                    <tr><th>#</th><th>Món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá bán</th><th class="text-end">Thành tiền</th><th>Ghi chú</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for ct in o.ChiTiet %}
+                                    <tr>
+                                        <td>{{ ct.STT }}</td>
+                                        <td>{{ ct.TenMon }}</td>
+                                        <td class="text-center">{{ ct.SoLuong }}</td>
+                                        <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
+                                        <td class="text-end fw-semibold">{{ ct.ThanhTien|vnd }}</td>
+                                        <td class="small text-muted">{{ ct.GhiChuMon or '—' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-warning">Không tìm thấy đơn hàng nào khớp với từ khóa <strong>{{ keyword }}</strong>.</div>
+    {% endif %}
+{% endif %}
+{% endblock %}

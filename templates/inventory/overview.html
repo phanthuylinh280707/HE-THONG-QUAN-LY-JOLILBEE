@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Tổng quan Kho &amp; Cảnh báo — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-box-seam text-danger"></i> Tổng quan Tồn kho &amp; Cảnh báo</h2>
+        <div class="text-muted small">Tính trực tiếp từ <code>vw_TonKhoNguyenLieu</code> và <code>vw_TonKhoTheoLo</code> (chỉ tính lô thuộc phiếu đã duyệt &amp; còn hạn)</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('inventory.imports') }}" class="btn btn-jb btn-sm"><i class="bi bi-box-arrow-in-down"></i> Nhập kho</a>
+        <a href="{{ url_for('inventory.exports') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-up"></i> Xuất kho</a>
+        <a href="{{ url_for('inventory.losses') }}" class="btn btn-outline-warning btn-sm text-dark"><i class="bi bi-exclamation-triangle"></i> Hao hụt</a>
+    </div>
+</div>
+
+<!-- Chọn ngày mốc đối chiếu cảnh báo (hữu ích khi kiểm thử dữ liệu mẫu 25/11/2026) -->
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Ngày mốc kiểm tra cảnh báo (để trống = hôm nay)</label>
+            <input type="date" name="ref_date" value="{{ ref_date }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-jb btn-sm">Cập nhật cảnh báo</button>
+            <a href="{{ url_for('inventory.overview') }}" class="btn btn-outline-secondary btn-sm">Hôm nay</a>
+        </div>
+    </div>
+</form>
+
+<!-- Cảnh báo tồn thấp & sắp hết hạn -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-danger border-opacity-50 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-exclamation-octagon"></i> Cảnh báo tồn dưới mức tối thiểu ({{ low_alerts|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Nguyên liệu</th><th class="text-end">Tồn tối thiểu</th><th class="text-end">Tồn hiện tại</th></tr></thead>
+                    <tbody>
+                        {% for a in low_alerts %}
+                        <tr class="table-danger">
+                            <td class="fw-semibold">{{ a.TenNL }}</td>
+                            <td class="text-end">{{ a.TonToiThieu|num }} {{ a.DonViTinh }}</td>
+                            <td class="text-end fw-bold text-danger">{{ a.TonHienTai|num }} {{ a.DonViTinh }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-success text-center py-3">Tất cả nguyên liệu đều đạt mức tồn tối thiểu.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-warning shadow-sm rounded-4 h-100">
+            <div class="card-header bg-warning text-dark fw-bold"><i class="bi bi-hourglass-split"></i> Cảnh báo lô sắp hết hạn trong 7 ngày ({{ expiring_lots|length }})</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>HSD</th><th class="text-end">Còn lại</th><th class="text-end">Còn (ngày)</th></tr></thead>
+                    <tbody>
+                        {% for e in expiring_lots %}
+                        <tr class="table-warning">
+                            <td class="fw-bold">#{{ e.MaLo }}</td>
+                            <td>{{ e.TenNL }}</td>
+                            <td>{{ e.HanSuDung|d }}</td>
+                            <td class="text-end">{{ e.ConLai|num }} {{ e.DonViTinh }}</td>
+                            <td class="text-end fw-bold text-danger">{{ e.SoNgayConLai }} ngày</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-success text-center py-3">Không có lô nguyên liệu nào sắp hết hạn trong 7 ngày tới.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tồn kho tổng hợp -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white fw-bold">Tồn kho tổng hợp theo nguyên liệu (vw_TonKhoNguyenLieu)</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã NL</th><th>Tên nguyên liệu</th><th>Nhóm</th><th class="text-end">Tồn tối thiểu</th><th class="text-end">Tồn khả dụng</th><th>Bảo quản</th></tr></thead>
+            <tbody>
+                {% for s in stocks %}
+                <tr class="{{ 'table-danger' if s.TonKho < s.TonToiThieu else '' }}">
+                    <td>#{{ s.MaNL }}</td>
+                    <td class="fw-semibold">{{ s.TenNL }}</td>
+                    <td>{{ s.NhomNL }}</td>
+                    <td class="text-end">{{ s.TonToiThieu|num }} {{ s.DonViTinh }}</td>
+                    <td class="text-end fw-bold {{ 'text-danger' if s.TonKho < s.TonToiThieu else 'text-success' }}">{{ s.TonKho|num }} {{ s.DonViTinh }}</td>
+                    <td class="text-muted">{{ s.GhiChuBaoQuan or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tồn kho chi tiết theo lô -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold">Chi tiết tồn kho theo lô đã duyệt (vw_TonKhoTheoLo)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>Hạn sử dụng</th><th class="text-end">Nhập</th><th class="text-end">Đã xuất</th><th class="text-end">Hao hụt</th><th class="text-end">Còn lại</th></tr></thead>
+            <tbody>
+                {% for l in lots %}
+                <tr>
+                    <td class="fw-bold">#{{ l.MaLo }}</td>
+                    <td>{{ l.TenNL }}</td>
+                    <td>{{ l.HanSuDung|d }}</td>
+                    <td class="text-end">{{ l.SoLuongNhap|num }}</td>
+                    <td class="text-end">{{ l.DaXuat|num }}</td>
+                    <td class="text-end text-warning">{{ l.HaoHut|num }}</td>
+                    <td class="text-end fw-bold text-primary">{{ l.ConLai|num }} {{ l.DonViTinh }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

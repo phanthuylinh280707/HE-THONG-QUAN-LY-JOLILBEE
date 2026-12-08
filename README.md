@@ -125,14 +125,25 @@ DB_PORT=1433
 SESSION_SECRET=replace_with_a_long_random_secret
 PORT=3000
 Tên biến phải khớp với cách đọc cấu hình trong config/db.js và app.js của mã nguồn thực tế. Không đưa .env, mật khẩu hoặc khóa bí mật lên Git.
-Bước 3: Cài đặt thư viện và khởi chạy
-npm install
-npm start
-Nếu repository chưa khai báo script start, kiểm tra package.json và hướng dẫn chạy do dự án cung cấp; không tự giả định lệnh khởi động khác.
+Bước 3: Cài đặt thư viện và khởi chạy (Mã nguồn thực tế: Python Flask + pyodbc)
+> Lưu ý đối chiếu báo cáo: Báo cáo tiểu luận đề xuất kiến trúc mục tiêu Node.js/Express/EJS/mssql; mã nguồn thực tế trong repository đã được triển khai hoàn chỉnh bằng **Python (Flask) + Jinja2 + Bootstrap 5 + pyodbc** (tận dụng `db_connect.py` có sẵn), bảo toàn đầy đủ mô hình MVC, 26 chức năng, kết nối trực tiếp SQL Server `JollibeeDB` và toàn bộ 4 View, 4 Stored Procedure, 3 Trigger.
+
+Cài đặt thư viện Python:
+pip install -r requirements.txt
+
+Kiểm tra kết nối SQL Server:
+python db_connect.py
+
+Khởi chạy website:
+python app.py
+
+Chạy bộ kiểm thử tự động:
+python -m unittest discover -s tests -v
+
 Bước 4: Mở website
 Truy cập:
-http://localhost:3000
-Nếu cổng hoặc địa chỉ được cấu hình khác trong .env, sử dụng giá trị tương ứng.
+http://localhost:5000
+Nếu cổng hoặc địa chỉ được cấu hình khác trong .env (`PORT`), sử dụng giá trị tương ứng.
 Tài khoản dữ liệu mẫu
 Báo cáo tiểu luận ghi nhận các tài khoản thử nghiệm nv01 (quản lý), nv02 (thu ngân), nv06 (bếp), nv08 (kho), mật khẩu mẫu Jollibee@123. Chỉ sử dụng nếu các tài khoản này thực sự tồn tại trong bộ dữ liệu SQL đi kèm. Hãy đổi mật khẩu trước khi triển khai; không dùng tài khoản mẫu trong môi trường thật.
 9. Kiểm thử

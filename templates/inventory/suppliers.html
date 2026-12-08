@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Nhà cung cấp &amp; Cung ứng — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-truck text-danger"></i> Nhà cung cấp (NCC) &amp; Bảng giá Cung ứng (CUNG_CAP)</h2>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <form method="post" class="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <h5 class="fw-bold text-danger mb-3">Thêm nhà cung cấp mới</h5>
+            <div class="row g-2">
+                <div class="col-12"><input type="text" name="ten_ncc" class="form-control" placeholder="Tên công ty / Nhà cung cấp *" required></div>
+                <div class="col-md-7"><input type="text" name="dia_chi" class="form-control" placeholder="Địa chỉ *" required></div>
+                <div class="col-md-5"><input type="text" name="sdt" class="form-control" placeholder="Số điện thoại *" required></div>
+                <div class="col-md-6"><input type="text" name="nguoi_lien_he" class="form-control" placeholder="Người liên hệ"></div>
+                <div class="col-md-6"><input type="text" name="dieu_khoan" class="form-control" placeholder="Điều khoản thanh toán"></div>
+                <div class="col-12"><input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú"></div>
+            </div>
+            <div class="text-end mt-3"><button class="btn btn-jb" type="submit">Lưu NCC</button></div>
+        </form>
+    </div>
+
+    <div class="col-lg-6">
+        <form method="post" action="{{ url_for('inventory.upsert_supply') }}" class="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <h5 class="fw-bold text-danger mb-3">Gắn NCC – Nguyên liệu &amp; Giá tham khảo</h5>
+            <div class="row g-2">
+                <div class="col-md-6"><label class="form-label small">Nhà cung cấp</label><select name="ma_ncc" class="form-select">{% for n in suppliers %}<option value="{{ n.MaNCC }}">{{ n.TenNCC }}</option>{% endfor %}</select></div>
+                <div class="col-md-6"><label class="form-label small">Nguyên liệu</label><select name="ma_nl" class="form-select">{% for nl in ingredients %}<option value="{{ nl.MaNL }}">{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>{% endfor %}</select></div>
+                <div class="col-md-4"><label class="form-label small">Giá tham khảo (đ)</label><input type="number" min="0" name="gia_tham_khao" class="form-control" required></div>
+                <div class="col-md-4"><label class="form-label small">HĐ từ ngày</label><input type="date" name="hop_dong_tu" class="form-control"></div>
+                <div class="col-md-4"><label class="form-label small">HĐ đến ngày</label><input type="date" name="hop_dong_den" class="form-control"></div>
+                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="la_ncc_chinh" value="1" id="mainSup"><label class="form-check-label small" for="mainSup">Là nhà cung cấp chính</label></div></div>
+            </div>
+            <div class="text-end mt-3"><button class="btn btn-outline-danger" type="submit">Lưu bảng giá</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white fw-bold">Danh sách Nhà cung cấp ({{ suppliers|length }})</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã</th><th>Tên NCC</th><th>Địa chỉ</th><th>SĐT</th><th>Người liên hệ</th><th>Điều khoản TT</th></tr></thead>
+            <tbody>
+                {% for n in suppliers %}
+                <tr><td>#{{ n.MaNCC }}</td><td class="fw-semibold">{{ n.TenNCC }}</td><td>{{ n.DiaChi }}</td><td>{{ n.SoDienThoai }}</td><td>{{ n.NguoiLienHe or '—' }}</td><td>{{ n.DieuKhoanThanhToan or '—' }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold">Danh sách Cung ứng &amp; Hợp đồng (CUNG_CAP)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 small">
+            <thead class="table-light"><tr><th>Nguyên liệu</th><th>Nhà cung cấp</th><th class="text-end">Giá tham khảo</th><th>Hợp đồng</th><th>Vai trò</th></tr></thead>
+            <tbody>
+                {% for s in supplies %}
+                <tr>
+                    <td class="fw-semibold">{{ s.TenNL }} ({{ s.DonViTinh }})</td>
+                    <td>{{ s.TenNCC }}</td>
+                    <td class="text-end fw-semibold text-danger">{{ s.GiaThamKhao|vnd }}</td>
+                    <td>{{ s.HopDongTuNgay|d }} – {{ s.HopDongDenNgay|d }}</td>
+                    <td>{% if s.LaNCCChinh %}<span class="badge bg-success">NCC chính</span>{% else %}<span class="badge bg-secondary">Dự phòng</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

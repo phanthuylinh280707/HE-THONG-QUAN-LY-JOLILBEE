@@ -1,0 +1,161 @@
+:root {
+    --jb-red: #c8102e;
+    --jb-red-dark: #9e0b22;
+    --jb-yellow: #ffc72c;
+    --jb-cream: #fffaf3;
+    --jb-dark: #231f20;
+}
+
+body {
+    background-color: var(--jb-cream);
+    color: var(--jb-dark);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main {
+    flex: 1 0 auto;
+}
+
+.navbar-jollibee {
+    background: linear-gradient(90deg, var(--jb-red) 0%, #d91b38 100%);
+    box-shadow: 0 2px 10px rgba(200, 16, 46, 0.22);
+}
+
+.navbar-jollibee .navbar-brand {
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    color: #fff;
+}
+
+.navbar-jollibee .brand-badge {
+    background: var(--jb-yellow);
+    color: var(--jb-red);
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+}
+
+.navbar-jollibee .nav-link {
+    color: rgba(255, 255, 255, 0.92);
+    font-weight: 500;
+}
+
+.navbar-jollibee .nav-link:hover,
+.navbar-jollibee .nav-link.active {
+    color: var(--jb-yellow);
+}
+
+.hero-banner {
+    background: linear-gradient(135deg, var(--jb-red) 0%, #e1263d 55%, #f59e0b 100%);
+    color: #fff;
+    border-radius: 1.25rem;
+    padding: 2.5rem;
+    box-shadow: 0 12px 28px rgba(200, 16, 46, 0.18);
+}
+
+.btn-jb {
+    background-color: var(--jb-red);
+    border-color: var(--jb-red);
+    color: #fff;
+    font-weight: 600;
+}
+
+.btn-jb:hover {
+    background-color: var(--jb-red-dark);
+    border-color: var(--jb-red-dark);
+    color: #fff;
+}
+
+.btn-jb-yellow {
+    background-color: var(--jb-yellow);
+    border-color: var(--jb-yellow);
+    color: var(--jb-dark);
+    font-weight: 700;
+}
+
+.btn-jb-yellow:hover {
+    background-color: #eab308;
+    border-color: #eab308;
+    color: var(--jb-dark);
+}
+
+.card-menu {
+    border: none;
+    border-radius: 1rem;
+    overflow: hidden;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+
+.card-menu:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 24px rgba(200, 16, 46, 0.14);
+}
+
+.card-menu img {
+    height: 175px;
+    object-fit: cover;
+    background: #fff3cd;
+}
+
+.price-tag {
+    color: var(--jb-red);
+    font-weight: 800;
+    font-size: 1.1rem;
+}
+
+.kpi-card {
+    border: none;
+    border-radius: 1rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.bg-indigo {
+    background-color: #6610f2 !important;
+    color: #fff;
+}
+
+.bg-teal {
+    background-color: #0d9488 !important;
+    color: #fff;
+}
+
+.kitchen-card {
+    border-left: 5px solid var(--jb-red);
+    border-radius: 0.75rem;
+}
+
+.footer-jb {
+    background-color: var(--jb-dark);
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.invoice-sheet {
+    max-width: 780px;
+    margin: 0 auto;
+    background: #fff;
+    padding: 2rem;
+    border-radius: 0.75rem;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+}
+
+@media print {
+    .no-print,
+    .navbar,
+    .footer-jb,
+    .alert {
+        display: none !important;
+    }
+    body {
+        background: #fff !important;
+    }
+    .invoice-sheet {
+        box-shadow: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+    }
+}

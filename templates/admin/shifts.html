@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Ca làm việc &amp; Phân công — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-calendar2-week text-danger"></i> Ca làm việc &amp; Phân công ca</h2>
+    <a href="{{ url_for('admin.handovers') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-cash-stack"></i> Bàn giao &amp; Đối soát ca</a>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Danh mục ca làm việc (CA_LAMVIEC)</div>
+            <div class="card-body">
+                <ul class="list-group mb-3">
+                    {% for c in shifts %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <strong>{{ c.TenCa }}</strong>
+                        <span>{{ c.GioBatDau|dt('%H:%M') }} – {{ c.GioKetThuc|dt('%H:%M') }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <form method="post" class="row g-2">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-12"><input type="text" name="ten_ca" class="form-control form-control-sm" placeholder="Tên ca mới *" required></div>
+                    <div class="col-5"><input type="time" name="gio_bat_dau" class="form-control form-control-sm" required></div>
+                    <div class="col-5"><input type="time" name="gio_ket_thuc" class="form-control form-control-sm" required></div>
+                    <div class="col-2"><button class="btn btn-outline-danger btn-sm w-100" type="submit">+</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-danger text-white fw-bold">Phân công nhân viên vào ca (PHANCONG_CA)</div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('admin.assign_shift') }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-5">
+                        <label class="form-label small">Nhân viên *</label>
+                        <select name="ma_nhan_vien" class="form-select">
+                            {% for e in employees %}<option value="{{ e.MaNhanVien }}">{{ e.HoTen }} ({{ e.TenChucVu }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Ca làm *</label>
+                        <select name="ma_ca" class="form-select">{% for c in shifts %}<option value="{{ c.MaCa }}">{{ c.TenCa }}</option>{% endfor %}</select>
+                    </div>
+                    <div class="col-md-4"><label class="form-label small">Ngày làm *</label><input type="date" name="ngay_lam" class="form-control" required></div>
+                    <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="la_truong_ca" value="1" id="leadShift"><label class="form-check-label small" for="leadShift">Phân công làm Trưởng ca (chịu trách nhiệm đối soát)</label></div></div>
+                    <div class="col-md-6 text-end"><button class="btn btn-jb" type="submit">Xếp lịch ca</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Lịch phân công ca</span>
+        <form method="get" class="d-flex gap-2">
+            <input type="date" name="ngay" value="{{ ngay_filter }}" class="form-control form-control-sm">
+            <button class="btn btn-outline-danger btn-sm" type="submit">Lọc ngày</button>
+            <a href="{{ url_for('admin.shifts') }}" class="btn btn-outline-secondary btn-sm">Tất cả</a>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Ngày</th><th>Ca làm</th><th>Nhân viên</th><th>Chức vụ</th><th>Vai trò ca</th><th>Bàn giao</th></tr></thead>
+            <tbody>
+                {% for a in assignments %}
+                <tr>
+                    <td class="fw-semibold">{{ a.NgayLam|d }}</td>
+                    <td>{{ a.TenCa }}</td>
+                    <td>{{ a.HoTen }}</td>
+                    <td class="small text-muted">{{ a.TenChucVu }}</td>
+                    <td>{% if a.LaTruongCa %}<span class="badge bg-warning text-dark">Trưởng ca</span>{% else %}Thành viên{% endif %}</td>
+                    <td>{% if a.MaBanGiao %}<span class="badge bg-success">Đã bàn giao #{{ a.MaBanGiao }}</span>{% else %}<span class="badge bg-light text-dark border">Chưa bàn giao</span>{% endif %}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Chưa có lịch phân công nào.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

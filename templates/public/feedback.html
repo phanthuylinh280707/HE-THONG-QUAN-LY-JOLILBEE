@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Góp ý &amp; Phản hồi — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="bi bi-chat-heart-fill"></i> Gửi góp ý, đánh giá hoặc khiếu nại
+            </div>
+            <div class="card-body p-4">
+                <p class="text-muted small">Mọi phản hồi của quý khách đều được ghi nhận tập trung vào hệ thống để Quản lý chi nhánh 156 Nguyễn Huệ, Huế tiếp nhận và xử lý kịp thời.</p>
+                <form method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Loại phản hồi</label>
+                            <select name="loai_phan_hoi" class="form-select">
+                                {% for t in types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Kênh liên hệ / tiếp nhận</label>
+                            <select name="kenh_tiep_nhan" class="form-select">
+                                {% for ch in channels %}<option value="{{ ch }}">{{ ch }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Số điện thoại (nếu là thành viên)</label>
+                            <input type="text" name="sdt" class="form-control" placeholder="Tùy chọn">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Mã đơn hàng liên quan</label>
+                            <input type="number" name="ma_don_hang" class="form-control" min="1" placeholder="Tùy chọn">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Nội dung phản hồi <span class="text-danger">*</span></label>
+                        <textarea name="noi_dung" class="form-control" rows="4" required placeholder="Mô tả chi tiết trải nghiệm, góp ý hoặc vấn đề đơn hàng của bạn..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-jb px-4"><i class="bi bi-send"></i> Gửi phản hồi</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

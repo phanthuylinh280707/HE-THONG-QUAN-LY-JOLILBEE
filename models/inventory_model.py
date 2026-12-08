@@ -1,0 +1,419 @@
+"""Model quản lý nguyên vật liệu, nhà cung cấp, công thức, nhập – xuất kho theo lô và hao hụt."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from utils.db import AppDBError, db_cursor, execute_insert_identity, execute_write, query_all, query_one
+
+
+# --- Tồn kho & Cảnh báo ---
+
+
+def list_stock_by_ingredient() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT v.MaNL, v.TenNL, nl.NhomNL, v.DonViTinh, v.TonToiThieu, v.TonKho,
+               nl.GhiChuBaoQuan
+        FROM vw_TonKhoNguyenLieu v
+        JOIN NGUYENLIEU nl ON nl.MaNL = v.MaNL
+        ORDER BY CASE WHEN v.TonKho < v.TonToiThieu THEN 0 ELSE 1 END, v.TenNL
+        """
+    )
+
+
+def list_stock_by_lot(only_remaining: bool = False) -> list[dict[str, Any]]:
+    where = "WHERE v.ConLai > 0" if only_remaining else ""
+    return query_all(
+        f"""
+        SELECT v.MaLo, v.MaNL, v.TenNL, v.DonViTinh, v.HanSuDung,
+               v.SoLuongNhap, v.DaXuat, v.HaoHut, v.ConLai,
+               DATEDIFF(DAY, CAST(GETDATE() AS DATE), v.HanSuDung) AS SoNgayConLai
+        FROM vw_TonKhoTheoLo v
+        {where}
+        ORDER BY v.HanSuDung ASC, v.MaLo ASC
+        """
+    )
+
+
+def list_low_stock_alerts(ref_date: str | None = None) -> list[dict[str, Any]]:
+    """Nguyên liệu có tồn kho (lô còn hạn) thấp hơn TonToiThieu."""
+    return query_all(
+        """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
+        SELECT nl.MaNL, nl.TenNL, nl.DonViTinh, nl.TonToiThieu,
+               (SELECT ISNULL(SUM(v.ConLai), 0)
+                FROM vw_TonKhoTheoLo v
+                WHERE v.MaNL = nl.MaNL AND v.HanSuDung >= @Ngay) AS TonHienTai
+        FROM NGUYENLIEU nl
+        WHERE nl.TonToiThieu > (SELECT ISNULL(SUM(v.ConLai), 0)
+                                FROM vw_TonKhoTheoLo v
+                                WHERE v.MaNL = nl.MaNL AND v.HanSuDung >= @Ngay)
+        ORDER BY nl.TenNL
+        """,
+        (ref_date,),
+    )
+
+
+def list_expiring_lots(days: int = 7, ref_date: str | None = None) -> list[dict[str, Any]]:
+    """Cảnh báo lô nguyên liệu còn tồn sắp hết hạn trong vòng `days` ngày."""
+    return query_all(
+        """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
+        SELECT v.MaLo, v.TenNL, v.DonViTinh, v.HanSuDung, v.ConLai,
+               DATEDIFF(DAY, @Ngay, v.HanSuDung) AS SoNgayConLai
+        FROM vw_TonKhoTheoLo v
+        WHERE v.ConLai > 0
+          AND v.HanSuDung >= @Ngay
+          AND v.HanSuDung <= DATEADD(DAY, ?, @Ngay)
+        ORDER BY v.HanSuDung ASC
+        """,
+        (ref_date, days),
+    )
+
+
+# --- Nguyên vật liệu ---
+
+
+def list_ingredients() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT MaNL, TenNL, NhomNL, DonViTinh, TonToiThieu, GhiChuBaoQuan
+        FROM NGUYENLIEU
+        ORDER BY NhomNL, TenNL
+        """
+    )
+
+
+def create_ingredient(ten_nl: str, nhom_nl: str, dvt: str, ton_toi_thieu: float, ghi_chu: str | None) -> int:
+    return execute_insert_identity(
+        """
+        INSERT INTO NGUYENLIEU (TenNL, NhomNL, DonViTinh, TonToiThieu, GhiChuBaoQuan)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (ten_nl.strip(), nhom_nl, dvt.strip(), ton_toi_thieu, ghi_chu or None),
+    )
+
+
+def update_ingredient(ma_nl: int, ten_nl: str, nhom_nl: str, dvt: str, ton_toi_thieu: float, ghi_chu: str | None) -> None:
+    execute_write(
+        """
+        UPDATE NGUYENLIEU
+        SET TenNL = ?, NhomNL = ?, DonViTinh = ?, TonToiThieu = ?, GhiChuBaoQuan = ?
+        WHERE MaNL = ?
+        """,
+        (ten_nl.strip(), nhom_nl, dvt.strip(), ton_toi_thieu, ghi_chu or None, ma_nl),
+    )
+
+
+# --- Nhà cung cấp & Quan hệ cung cấp ---
+
+
+def list_suppliers() -> list[dict[str, Any]]:
+    return query_all("SELECT * FROM NCC ORDER BY MaNCC DESC")
+
+
+def create_supplier(
+    ten_ncc: str,
+    dia_chi: str,
+    sdt: str,
+    nguoi_lien_he: str | None,
+    dieu_khoan: str | None,
+    ghi_chu: str | None,
+) -> int:
+    return execute_insert_identity(
+        """
+        INSERT INTO NCC (TenNCC, DiaChi, SoDienThoai, NguoiLienHe, DieuKhoanThanhToan, GhiChu)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (ten_ncc.strip(), dia_chi.strip(), sdt.strip(), nguoi_lien_he or None, dieu_khoan or None, ghi_chu or None),
+    )
+
+
+def list_supplies() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT cc.MaNCC, ncc.TenNCC, cc.MaNL, nl.TenNL, nl.DonViTinh,
+               cc.GiaThamKhao, cc.LaNCCChinh, cc.HopDongTuNgay, cc.HopDongDenNgay
+        FROM CUNG_CAP cc
+        JOIN NCC ncc ON ncc.MaNCC = cc.MaNCC
+        JOIN NGUYENLIEU nl ON nl.MaNL = cc.MaNL
+        ORDER BY nl.TenNL, cc.LaNCCChinh DESC
+        """
+    )
+
+
+def upsert_supply(
+    ma_ncc: int,
+    ma_nl: int,
+    gia_tham_khao: int,
+    la_chinh: bool,
+    tu_ngay: str | None,
+    den_ngay: str | None,
+) -> None:
+    with db_cursor(commit=True) as cur:
+        cur.execute("SELECT 1 FROM CUNG_CAP WHERE MaNCC = ? AND MaNL = ?", (ma_ncc, ma_nl))
+        if cur.fetchone():
+            cur.execute(
+                """
+                UPDATE CUNG_CAP
+                SET GiaThamKhao = ?, LaNCCChinh = ?, HopDongTuNgay = ?, HopDongDenNgay = ?
+                WHERE MaNCC = ? AND MaNL = ?
+                """,
+                (gia_tham_khao, 1 if la_chinh else 0, tu_ngay or None, den_ngay or None, ma_ncc, ma_nl),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO CUNG_CAP (MaNCC, MaNL, GiaThamKhao, LaNCCChinh, HopDongTuNgay, HopDongDenNgay)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (ma_ncc, ma_nl, gia_tham_khao, 1 if la_chinh else 0, tu_ngay or None, den_ngay or None),
+            )
+
+
+# --- Công thức chế biến ---
+
+
+def list_recipes() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT ct.MaSP, sp.TenSP, sp.DonViTinh AS DonViSP,
+               ct.MaNL, nl.TenNL, nl.DonViTinh AS DonViNL, ct.DinhMuc
+        FROM CONGTHUC ct
+        JOIN SANPHAM sp ON sp.MaSP = ct.MaSP
+        JOIN NGUYENLIEU nl ON nl.MaNL = ct.MaNL
+        ORDER BY sp.TenSP, nl.TenNL
+        """
+    )
+
+
+def upsert_recipe(ma_sp: int, ma_nl: int, dinh_muc: float) -> None:
+    with db_cursor(commit=True) as cur:
+        cur.execute("SELECT 1 FROM CONGTHUC WHERE MaSP = ? AND MaNL = ?", (ma_sp, ma_nl))
+        if cur.fetchone():
+            cur.execute("UPDATE CONGTHUC SET DinhMuc = ? WHERE MaSP = ? AND MaNL = ?", (dinh_muc, ma_sp, ma_nl))
+        else:
+            cur.execute("INSERT INTO CONGTHUC (MaSP, MaNL, DinhMuc) VALUES (?, ?, ?)", (ma_sp, ma_nl, dinh_muc))
+
+
+def delete_recipe(ma_sp: int, ma_nl: int) -> None:
+    execute_write("DELETE FROM CONGTHUC WHERE MaSP = ? AND MaNL = ?", (ma_sp, ma_nl))
+
+
+# --- Phiếu nhập kho theo lô ---
+
+
+def list_import_receipts() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT pn.MaPhieuNhap, pn.NgayNhap, pn.TrangThaiDuyet, pn.NgayDuyet, pn.GhiChu,
+               ncc.TenNCC,
+               nvn.HoTen AS NhanVienNhap,
+               nvd.HoTen AS NhanVienDuyet,
+               (SELECT COUNT(*) FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS SoLo,
+               (SELECT ISNULL(SUM(ct.SoLuongNhap * ct.DonGiaNhap), 0)
+                FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS TongGiaTri
+        FROM PHIEUNHAPKHO pn
+        JOIN NCC ncc ON ncc.MaNCC = pn.MaNCC
+        JOIN NHANVIEN nvn ON nvn.MaNhanVien = pn.MaNhanVienNhap
+        LEFT JOIN NHANVIEN nvd ON nvd.MaNhanVien = pn.MaNhanVienDuyet
+        ORDER BY CASE pn.TrangThaiDuyet WHEN N'Chờ duyệt' THEN 0 ELSE 1 END, pn.MaPhieuNhap DESC
+        """
+    )
+
+
+def get_import_receipt(ma_phieu_nhap: int) -> dict[str, Any] | None:
+    pn = query_one(
+        """
+        SELECT pn.*, ncc.TenNCC, nvn.HoTen AS NhanVienNhap, nvd.HoTen AS NhanVienDuyet
+        FROM PHIEUNHAPKHO pn
+        JOIN NCC ncc ON ncc.MaNCC = pn.MaNCC
+        JOIN NHANVIEN nvn ON nvn.MaNhanVien = pn.MaNhanVienNhap
+        LEFT JOIN NHANVIEN nvd ON nvd.MaNhanVien = pn.MaNhanVienDuyet
+        WHERE pn.MaPhieuNhap = ?
+        """,
+        (ma_phieu_nhap,),
+    )
+    if not pn:
+        return None
+    pn["ChiTiet"] = query_all(
+        """
+        SELECT ct.MaLo, ct.MaNL, nl.TenNL, nl.DonViTinh, ct.SoLuongNhap, ct.DonGiaNhap,
+               (ct.SoLuongNhap * ct.DonGiaNhap) AS ThanhTien,
+               ct.NgaySanXuat, ct.HanSuDung
+        FROM CT_PHIEUNHAPKHO ct
+        JOIN NGUYENLIEU nl ON nl.MaNL = ct.MaNL
+        WHERE ct.MaPhieuNhap = ?
+        ORDER BY ct.MaLo
+        """,
+        (ma_phieu_nhap,),
+    )
+    pn["TongGiaTri"] = sum(float(i["ThanhTien"]) for i in pn["ChiTiet"])
+    return pn
+
+
+def create_import_receipt(
+    ma_ncc: int,
+    ma_nv_nhap: int,
+    ngay_nhap: str | None,
+    ghi_chu: str | None,
+    lots: list[dict[str, Any]],
+) -> int:
+    if not lots:
+        raise AppDBError("Phiếu nhập kho phải có ít nhất một lô nguyên liệu.")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            INSERT INTO PHIEUNHAPKHO (NgayNhap, MaNCC, MaNhanVienNhap, TrangThaiDuyet, GhiChu)
+            VALUES (COALESCE(?, CAST(GETDATE() AS DATE)), ?, ?, N'Chờ duyệt', ?);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """,
+            (ngay_nhap or None, ma_ncc, ma_nv_nhap, ghi_chu or None),
+        )
+        while cur.description is None and cur.nextset():
+            pass
+        ma_pn = int(cur.fetchone()[0])
+
+        for lot in lots:
+            cur.execute(
+                """
+                INSERT INTO CT_PHIEUNHAPKHO
+                    (MaPhieuNhap, MaNL, SoLuongNhap, DonGiaNhap, NgaySanXuat, HanSuDung)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ma_pn,
+                    int(lot["MaNL"]),
+                    float(lot["SoLuongNhap"]),
+                    int(lot["DonGiaNhap"]),
+                    lot.get("NgaySanXuat") or None,
+                    lot["HanSuDung"],
+                ),
+            )
+        return ma_pn
+
+
+def approve_import_receipt(ma_phieu_nhap: int, ma_nv_duyet: int, trang_thai: str) -> None:
+    if trang_thai not in ("Đã duyệt", "Từ chối"):
+        raise AppDBError("Trạng thái duyệt không hợp lệ.")
+    execute_write(
+        """
+        UPDATE PHIEUNHAPKHO
+        SET TrangThaiDuyet = ?, MaNhanVienDuyet = ?, NgayDuyet = CAST(GETDATE() AS DATE)
+        WHERE MaPhieuNhap = ? AND TrangThaiDuyet = N'Chờ duyệt'
+        """,
+        (trang_thai, ma_nv_duyet, ma_phieu_nhap),
+    )
+
+
+# --- Phiếu xuất kho ---
+
+
+def list_export_receipts() -> list[dict[str, Any]]:
+    receipts = query_all(
+        """
+        SELECT px.MaPhieuXuat, px.NgayXuat, px.LyDoXuat, px.NguoiNhan, px.TrangThai,
+               nv.HoTen AS NhanVienKho
+        FROM PHIEUXUATKHO px
+        JOIN NHANVIEN nv ON nv.MaNhanVien = px.MaNhanVienKho
+        ORDER BY px.MaPhieuXuat DESC
+        """
+    )
+    if not receipts:
+        return receipts
+    details = query_all(
+        """
+        SELECT ct.MaPhieuXuat, ct.MaLo, ct.SoLuongXuat, nl.TenNL, nl.DonViTinh, lo.HanSuDung
+        FROM CT_PHIEUXUATKHO ct
+        JOIN CT_PHIEUNHAPKHO lo ON lo.MaLo = ct.MaLo
+        JOIN NGUYENLIEU nl ON nl.MaNL = lo.MaNL
+        ORDER BY ct.MaPhieuXuat, ct.MaLo
+        """
+    )
+    by_px: dict[int, list[dict[str, Any]]] = {}
+    for d in details:
+        by_px.setdefault(int(d["MaPhieuXuat"]), []).append(d)
+    for r in receipts:
+        r["ChiTiet"] = by_px.get(int(r["MaPhieuXuat"]), [])
+    return receipts
+
+
+def create_export_receipt(
+    ly_do_xuat: str,
+    ma_nv_kho: int,
+    nguoi_nhan: str | None,
+    items: list[tuple[int, float]],
+) -> int:
+    """Lập phiếu xuất kho theo lô — trigger trg_CT_PHIEUXUATKHO_KiemTraTon tự chặn lô chưa duyệt/vượt tồn."""
+    if not items:
+        raise AppDBError("Phiếu xuất kho phải có ít nhất một lô nguyên liệu.")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            INSERT INTO PHIEUXUATKHO (LyDoXuat, MaNhanVienKho, NguoiNhan, TrangThai)
+            VALUES (?, ?, ?, N'Phiếu tạm');
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """,
+            (ly_do_xuat.strip(), ma_nv_kho, nguoi_nhan or None),
+        )
+        while cur.description is None and cur.nextset():
+            pass
+        ma_px = int(cur.fetchone()[0])
+
+        for ma_lo, so_luong in items:
+            cur.execute(
+                "INSERT INTO CT_PHIEUXUATKHO (MaPhieuXuat, MaLo, SoLuongXuat) VALUES (?, ?, ?)",
+                (ma_px, int(ma_lo), float(so_luong)),
+            )
+        return ma_px
+
+
+def confirm_export_receipt(ma_phieu_xuat: int) -> None:
+    execute_write(
+        "UPDATE PHIEUXUATKHO SET TrangThai = N'Đã xác nhận' WHERE MaPhieuXuat = ?",
+        (ma_phieu_xuat,),
+    )
+
+
+# --- Hao hụt ---
+
+
+def list_losses() -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT hh.MaHaoHut, hh.MaLo, hh.SoLuongHaoHut, hh.LyDo, hh.NgayGhiNhan,
+               nl.TenNL, nl.DonViTinh, lo.HanSuDung,
+               nvg.HoTen AS NguoiGhiNhan,
+               nvd.HoTen AS NguoiDuyet
+        FROM HAOHUT hh
+        JOIN CT_PHIEUNHAPKHO lo ON lo.MaLo = hh.MaLo
+        JOIN NGUYENLIEU nl ON nl.MaNL = lo.MaNL
+        JOIN NHANVIEN nvg ON nvg.MaNhanVien = hh.MaNhanVienGhiNhan
+        LEFT JOIN NHANVIEN nvd ON nvd.MaNhanVien = hh.MaNhanVienDuyet
+        ORDER BY CASE WHEN hh.MaNhanVienDuyet IS NULL THEN 0 ELSE 1 END, hh.MaHaoHut DESC
+        """
+    )
+
+
+def create_loss(ma_lo: int, so_luong: float, ly_do: str, ma_nv_ghi: int) -> int:
+    # Kiểm tra lô thuộc phiếu đã duyệt và không ghi hao hụt vượt tồn còn lại
+    lot = query_one("SELECT ConLai FROM vw_TonKhoTheoLo WHERE MaLo = ?", (ma_lo,))
+    if not lot:
+        raise AppDBError("Lô nguyên liệu chưa được duyệt nhập kho nên không thể ghi nhận hao hụt.", code=50050)
+    if float(so_luong) > float(lot["ConLai"]):
+        raise AppDBError("Số lượng hao hụt vượt quá tồn kho còn lại của lô.", code=50051)
+    return execute_insert_identity(
+        """
+        INSERT INTO HAOHUT (MaLo, SoLuongHaoHut, LyDo, MaNhanVienGhiNhan)
+        VALUES (?, ?, ?, ?)
+        """,
+        (ma_lo, so_luong, ly_do, ma_nv_ghi),
+    )
+
+
+def approve_loss(ma_hao_hut: int, ma_nv_duyet: int) -> None:
+    execute_write(
+        "UPDATE HAOHUT SET MaNhanVienDuyet = ? WHERE MaHaoHut = ? AND MaNhanVienDuyet IS NULL",
+        (ma_nv_duyet, ma_hao_hut),
+    )

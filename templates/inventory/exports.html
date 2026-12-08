@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Phiếu xuất kho — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<h2 class="fw-bold mb-3"><i class="bi bi-box-arrow-up text-danger"></i> Quản lý Xuất kho theo lô (PHIEUXUATKHO)</h2>
+<div class="alert alert-light border small mb-4">
+    <i class="bi bi-shield-lock text-danger"></i> Trigger <code>trg_CT_PHIEUXUATKHO_KiemTraTon</code> bảo vệ ngay tại SQL Server: từ chối xuất từ lô chưa duyệt (lỗi <code>50050</code>) hoặc xuất vượt số tồn còn lại của lô (lỗi <code>50051</code>).
+</div>
+
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <h5 class="fw-bold text-danger mb-3">Lập phiếu xuất kho mới</h5>
+    <div class="row g-2 mb-3">
+        <div class="col-md-6"><label class="form-label small">Lý do xuất *</label><input type="text" name="ly_do_xuat" class="form-control" value="Chế biến theo đơn" required></div>
+        <div class="col-md-6"><label class="form-label small">Người nhận (Bếp / Quầy)</label><input type="text" name="nguoi_nhan" class="form-control" placeholder="VD: Võ Minh Tuấn"></div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-semibold">Chọn lô nguyên liệu xuất (từ các lô đã duyệt còn tồn):</span>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-add-row="exportLotsContainer"><i class="bi bi-plus"></i> Thêm lô</button>
+    </div>
+    <div id="exportLotsContainer" class="d-flex flex-column gap-2 mb-3">
+        <div class="row g-2 dynamic-row">
+            <div class="col-md-8">
+                <select name="ma_lo[]" class="form-select form-select-sm">
+                    {% for l in available_lots %}
+                    <option value="{{ l.MaLo }}">Lô #{{ l.MaLo }} — {{ l.TenNL }} | Còn: {{ l.ConLai|num }} {{ l.DonViTinh }} | HSD: {{ l.HanSuDung|d }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3"><input type="number" step="0.01" min="0.01" name="so_luong[]" value="1" data-default="1" class="form-control form-control-sm" required></div>
+            <div class="col-md-1 text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row><i class="bi bi-x"></i></button></div>
+        </div>
+    </div>
+    <div class="text-end"><button class="btn btn-jb" type="submit">Lập phiếu xuất</button></div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã PX</th><th>Thời gian</th><th>Lý do / Người nhận</th><th>Chi tiết lô xuất</th><th>Trạng thái</th><th class="text-end">Thao tác</th></tr></thead>
+            <tbody>
+                {% for px in receipts %}
+                <tr>
+                    <td class="fw-bold text-danger">#{{ px.MaPhieuXuat }}</td>
+                    <td>{{ px.NgayXuat|dt }}<div class="text-muted">NV kho: {{ px.NhanVienKho }}</div></td>
+                    <td><strong>{{ px.LyDoXuat }}</strong><div class="text-muted">Nhận: {{ px.NguoiNhan or '—' }}</div></td>
+                    <td>
+                        <ul class="mb-0 ps-3">
+                            {% for ct in px.ChiTiet %}<li>Lô #{{ ct.MaLo }} ({{ ct.TenNL }}): <strong>{{ ct.SoLuongXuat|num }} {{ ct.DonViTinh }}</strong></li>{% endfor %}
+                        </ul>
+                    </td>
+                    <td><span class="badge bg-{{ px.TrangThai|badge }}">{{ px.TrangThai }}</span></td>
+                    <td class="text-end">
+                        {% if px.TrangThai == 'Phiếu tạm' %}
+                        <form method="post" action="{{ url_for('inventory.confirm_export', px_id=px.MaPhieuXuat) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-success btn-sm" type="submit">Xác nhận phiếu</button>
+                        </form>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
