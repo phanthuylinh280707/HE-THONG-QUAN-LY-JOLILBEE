@@ -37,6 +37,43 @@ def get_top_selling_products(tu_ngay: str, den_ngay: str, limit: int = 5) -> lis
     )
 
 
+def get_top_selling_combos(tu_ngay: str, den_ngay: str, limit: int = 5) -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT TOP (?) cb.MaCombo, cb.TenCombo,
+               SUM(ct.SoLuong) AS TongSoLuong,
+               SUM(ct.SoLuong * ct.DonGiaBan) AS DoanhThu
+        FROM CT_DONHANG ct
+        JOIN DONHANG dh ON dh.MaDonHang = ct.MaDonHang
+        JOIN COMBO cb   ON cb.MaCombo = ct.MaCombo
+        WHERE dh.TrangThaiDon <> N'Đã hủy'
+          AND dh.NgayDat >= ? AND dh.NgayDat < DATEADD(DAY, 1, CAST(? AS DATE))
+        GROUP BY cb.MaCombo, cb.TenCombo
+        ORDER BY TongSoLuong DESC, DoanhThu DESC
+        """,
+        (limit, tu_ngay, den_ngay),
+    )
+
+
+def get_revenue_by_payment_method(tu_ngay: str, den_ngay: str) -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT tt.PhuongThuc,
+               COUNT(*) AS SoGiaoDich,
+               SUM(CASE WHEN tt.TrangThai = N'Thành công' THEN tt.SoTien ELSE 0 END) AS TienThanhCong,
+               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS TienChoDoiSoat,
+               SUM(tt.SoTien) AS TongTien
+        FROM THANHTOAN tt
+        JOIN HOADON hd ON hd.MaHoaDon = tt.MaHoaDon
+        WHERE tt.TrangThai <> N'Hoàn tiền'
+          AND hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+        GROUP BY tt.PhuongThuc
+        ORDER BY TongTien DESC
+        """,
+        (tu_ngay, den_ngay),
+    )
+
+
 def get_default_report_date_range() -> tuple[str, str]:
     """Lấy khoảng ngày mặc định có dữ liệu hóa đơn (hữu ích cho bộ dữ liệu mẫu 23–25/11/2026)."""
     row = query_one(

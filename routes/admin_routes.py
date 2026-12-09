@@ -495,3 +495,68 @@ def process_feedback(ph_id: int):
     except AppDBError as exc:
         flash(exc.message, "danger")
     return redirect(url_for("admin.feedbacks"))
+
+
+# --- 22. Quản lý Khách hàng, Thẻ thành viên & Lịch sử điểm ---
+
+
+@admin_bp.route("/customers", methods=["GET", "POST"])
+@role_required(ROLE_MANAGER, ROLE_CASHIER)
+def customers():
+    if request.method == "POST":
+        ho_ten = (request.form.get("ho_ten") or "").strip()
+        sdt = (request.form.get("sdt") or "").strip()
+        email = (request.form.get("email") or "").strip() or None
+        dia_chi = (request.form.get("dia_chi") or "").strip() or None
+        if not ho_ten or not sdt:
+            flash("Vui lòng nhập đầy đủ họ tên và số điện thoại khách hàng.", "danger")
+        else:
+            try:
+                customer_model.register_customer_and_card(ho_ten, sdt, email, dia_chi)
+                flash(f"Đã tạo khách hàng '{ho_ten}' và mở thẻ thành viên.", "success")
+                return redirect(url_for("admin.customers"))
+            except AppDBError as exc:
+                flash(exc.message, "danger")
+
+    q = (request.args.get("q") or "").strip()
+    try:
+        customer_list = customer_model.list_customers(search=q or None)
+        tiers = customer_model.list_tiers()
+        point_logs = customer_model.list_recent_point_history(limit=30)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        customer_list, tiers, point_logs = [], [], []
+
+    return render_template(
+        "admin/customers.html",
+        customers=customer_list,
+        tiers=tiers,
+        point_logs=point_logs,
+        q=q,
+    )
+
+
+@admin_bp.route("/customers/cards/<int:card_id>/status", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def update_card_status(card_id: int):
+    trang_thai = (request.form.get("trang_thai") or "").strip()
+    try:
+        customer_model.update_card_status(card_id, trang_thai)
+        flash(f"Đã cập nhật trạng thái thẻ #{card_id} sang '{trang_thai}'.", "success")
+    except (AppDBError, ValueError) as exc:
+        flash(getattr(exc, "message", str(exc)), "danger")
+    return redirect(url_for("admin.customers"))
+
+
+@admin_bp.route("/customers/cards/<int:card_id>/points", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def adjust_card_points(card_id: int):
+    so_diem_raw = (request.form.get("so_diem") or "").strip()
+    ly_do = (request.form.get("ly_do") or "Điều chỉnh").strip()
+    try:
+        so_diem = int(so_diem_raw)
+        new_points = customer_model.adjust_member_points(card_id, so_diem, ly_do)
+        flash(f"Đã cập nhật điểm thẻ #{card_id} ({so_diem:+d} điểm). Điểm hiện tại: {new_points}.", "success")
+    except (AppDBError, ValueError) as exc:
+        flash(getattr(exc, "message", str(exc)), "danger")
+    return redirect(url_for("admin.customers"))

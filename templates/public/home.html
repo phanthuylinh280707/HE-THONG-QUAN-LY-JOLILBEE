@@ -42,6 +42,38 @@
 </section>
 
 <!-- Danh mục nhóm món -->
+{% if current_user %}
+{% set role = current_user.TenChucVu %}
+<section class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="fw-bold text-danger"><i class="bi bi-lightning-charge-fill text-warning"></i> Lối tắt thao tác nhanh ({{ current_user.HoTen }} — {{ role }})</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
+            <a href="{{ url_for('order.pos') }}" class="btn btn-jb btn-sm"><i class="bi bi-plus-circle"></i> Tạo đơn POS</a>
+        {% endif %}
+        {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_KITCHEN, ROLE_DELIVERY, ROLE_MANAGER] %}
+            <a href="{{ url_for('order.list_orders') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-receipt"></i> Đơn hàng</a>
+        {% endif %}
+        {% if role in [ROLE_KITCHEN, ROLE_MANAGER] %}
+            <a href="{{ url_for('order.kitchen') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-fire"></i> Bếp (KDS)</a>
+        {% endif %}
+        {% if role in [ROLE_CASHIER, ROLE_MANAGER] %}
+            <a href="{{ url_for('billing.list_invoices') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-printer"></i> Hóa đơn</a>
+            <a href="{{ url_for('admin.customers') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-people"></i> Khách hàng</a>
+        {% endif %}
+        {% if role in [ROLE_WAREHOUSE, ROLE_MANAGER] %}
+            <a href="{{ url_for('inventory.overview') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-seam"></i> Kho nguyên liệu</a>
+        {% endif %}
+        {% if role == ROLE_MANAGER %}
+            <a href="{{ url_for('admin.products') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-box2-heart"></i> Thêm/Sửa Món ăn</a>
+            <a href="{{ url_for('admin.combos') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-stars"></i> Thêm/Sửa Combo</a>
+            <a href="{{ url_for('admin.promotions') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-tag"></i> Khuyến mãi</a>
+            <a href="{{ url_for('report.dashboard') }}" class="btn btn-success btn-sm"><i class="bi bi-bar-chart-line"></i> Tính doanh thu &amp; Báo cáo</a>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a href="{{ url_for('public.menu') }}" class="btn btn-jb btn-sm rounded-pill px-3">Tất cả thực đơn</a>
     {% for cat in categories %}

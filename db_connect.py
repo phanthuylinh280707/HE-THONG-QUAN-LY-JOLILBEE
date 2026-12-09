@@ -47,23 +47,23 @@ def _resolve_odbc_driver() -> str:
 
 
 def _build_connection_string() -> str:
-    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env."""
+    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env.
+
+    Hỗ trợ cả SQL Server Authentication (DB_USER + DB_PASS) lẫn
+    Windows Authentication (DB_TRUSTED_CONNECTION=yes).
+    """
     host = os.getenv("DB_HOST", "").strip()
     database = os.getenv("DB_NAME", "JollibeeDB").strip()
     user = os.getenv("DB_USER", "").strip()
     password = os.getenv("DB_PASS", "")
+    trusted = os.getenv("DB_TRUSTED_CONNECTION", "no").strip().lower() in ("yes", "true", "1")
     trust_cert = os.getenv("DB_TRUST_CERT", "yes").strip().lower()
 
-    missing = [
-        name
-        for name, value in (
-            ("DB_HOST", host),
-            ("DB_NAME", database),
-            ("DB_USER", user),
-            ("DB_PASS", password),
-        )
-        if not value
-    ]
+    required: list[tuple[str, str]] = [("DB_HOST", host), ("DB_NAME", database)]
+    if not trusted:
+        required.extend([("DB_USER", user), ("DB_PASS", password)])
+
+    missing = [name for name, value in required if not value]
     if missing:
         raise ValueError(
             "Thiếu biến môi trường bắt buộc trong tệp .env: "
@@ -72,13 +72,13 @@ def _build_connection_string() -> str:
 
     driver = _resolve_odbc_driver()
     trust_flag = "yes" if trust_cert in ("yes", "true", "1") else "no"
+    auth_part = "Trusted_Connection=yes;" if trusted else f"UID={user};PWD={password};"
 
     return (
         f"DRIVER={{{driver}}};"
         f"SERVER={host};"
         f"DATABASE={database};"
-        f"UID={user};"
-        f"PWD={password};"
+        f"{auth_part}"
         f"Encrypt=yes;"
         f"TrustServerCertificate={trust_flag};"
     )

@@ -30,11 +30,13 @@ def dashboard():
         kpis = report_model.get_kpi_counters()
         by_day, by_channel = report_model.get_revenue_report_via_sp(tu_ngay, den_ngay)
         top_products = report_model.get_top_selling_products(tu_ngay, den_ngay, limit=5)
+        top_combos = report_model.get_top_selling_combos(tu_ngay, den_ngay, limit=5)
+        by_payment = report_model.get_revenue_by_payment_method(tu_ngay, den_ngay)
         low_alerts = inventory_model.list_low_stock_alerts(ref_date=alert_date)
         expiring_lots = inventory_model.list_expiring_lots(days=7, ref_date=alert_date)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        kpis, by_day, by_channel, top_products, low_alerts, expiring_lots = {}, [], [], [], [], []
+        kpis, by_day, by_channel, top_products, top_combos, by_payment, low_alerts, expiring_lots = {}, [], [], [], [], [], [], []
 
     period_totals = {
         "SoHoaDon": sum(int(r.get("SoHoaDon") or 0) for r in by_day),
@@ -54,6 +56,8 @@ def dashboard():
         by_day=by_day,
         by_channel=by_channel,
         top_products=top_products,
+        top_combos=top_combos,
+        by_payment=by_payment,
         low_alerts=low_alerts,
         expiring_lots=expiring_lots,
     )

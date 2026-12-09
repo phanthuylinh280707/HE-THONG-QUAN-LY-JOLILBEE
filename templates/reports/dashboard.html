@@ -139,6 +139,54 @@
     </div>
 </div>
 
+<!-- Top Combo bán chạy & Doanh thu theo phương thức thanh toán -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">Top 5 Combo bán chạy nhất</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light"><tr><th>#</th><th>Combo</th><th class="text-center">SL bán</th><th class="text-end">Doanh thu</th></tr></thead>
+                    <tbody>
+                        {% for cb in top_combos %}
+                        <tr>
+                            <td class="fw-bold text-warning">{{ loop.index }}</td>
+                            <td class="fw-semibold">{{ cb.TenCombo }}</td>
+                            <td class="text-center fw-bold">{{ cb.TongSoLuong }}</td>
+                            <td class="text-end fw-semibold">{{ cb.DoanhThu|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Chưa có dữ liệu bán combo trong kỳ.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">Doanh thu theo phương thức thanh toán (THANHTOAN)</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light"><tr><th>Phương thức</th><th class="text-center">Số GD</th><th class="text-end">Thành công</th><th class="text-end">Chờ đối soát</th></tr></thead>
+                    <tbody>
+                        {% for pm in by_payment %}
+                        <tr>
+                            <td class="fw-semibold">{{ pm.PhuongThuc }}</td>
+                            <td class="text-center">{{ pm.SoGiaoDich }}</td>
+                            <td class="text-end fw-bold text-success">{{ pm.TienThanhCong|vnd }}</td>
+                            <td class="text-end text-warning fw-semibold">{{ pm.TienChoDoiSoat|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Chưa có giao dịch thanh toán trong kỳ.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Cảnh báo kho -->
 <div class="row g-4">
     <div class="col-lg-6">
