@@ -53,6 +53,7 @@ def _build_connection_string() -> str:
     Windows Authentication (DB_TRUSTED_CONNECTION=yes).
     """
     host = os.getenv("DB_HOST", "").strip()
+    port = os.getenv("DB_PORT", "").strip()
     database = os.getenv("DB_NAME", "JollibeeDB").strip()
     user = os.getenv("DB_USER", "").strip()
     password = os.getenv("DB_PASS", "")
@@ -70,13 +71,14 @@ def _build_connection_string() -> str:
             + ", ".join(missing)
         )
 
+    server = f"{host},{port}" if port and "," not in host and "\\" not in host else host
     driver = _resolve_odbc_driver()
     trust_flag = "yes" if trust_cert in ("yes", "true", "1") else "no"
     auth_part = "Trusted_Connection=yes;" if trusted else f"UID={user};PWD={password};"
 
     return (
         f"DRIVER={{{driver}}};"
-        f"SERVER={host};"
+        f"SERVER={server};"
         f"DATABASE={database};"
         f"{auth_part}"
         f"Encrypt=yes;"

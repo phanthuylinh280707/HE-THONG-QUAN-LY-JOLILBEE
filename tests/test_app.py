@@ -219,6 +219,8 @@ class JollibeeWebTests(unittest.TestCase):
 
     @patch("models.inventory_model.list_expiring_lots", return_value=[])
     @patch("models.inventory_model.list_low_stock_alerts", return_value=[])
+    @patch("models.report_model.get_revenue_by_payment_method", return_value=[])
+    @patch("models.report_model.get_top_selling_combos", return_value=[])
     @patch("models.report_model.get_top_selling_products", return_value=[])
     @patch("models.report_model.get_revenue_report_via_sp", return_value=([], []))
     @patch("models.report_model.get_kpi_counters", return_value={})
