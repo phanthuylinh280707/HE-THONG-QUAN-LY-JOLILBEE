@@ -32,7 +32,7 @@
         <div class="card border-0 shadow-sm rounded-4 h-100">
             <div class="card-header bg-danger text-white fw-bold">Thêm sản phẩm mới (SANPHAM)</div>
             <div class="card-body">
-                <form method="post" class="row g-2">
+                <form method="post" enctype="multipart/form-data" class="row g-2">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                     <div class="col-md-5"><label class="form-label small">Tên sản phẩm *</label><input type="text" name="ten_sp" class="form-control" required></div>
                     <div class="col-md-3">
@@ -43,9 +43,10 @@
                     </div>
                     <div class="col-md-2"><label class="form-label small">Đơn vị tính *</label><input type="text" name="don_vi_tinh" class="form-control" placeholder="phần/ly/cái" required></div>
                     <div class="col-md-2"><label class="form-label small">Đơn giá (đ) *</label><input type="number" name="don_gia" class="form-control" min="0" required></div>
-                    <div class="col-md-6"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả sản phẩm"></div>
-                    <div class="col-md-4"><input type="text" name="hinh_anh" class="form-control" placeholder="Đường dẫn ảnh (VD: /images/sp21.jpg)"></div>
-                    <div class="col-md-2"><button class="btn btn-jb w-100" type="submit">Thêm SP</button></div>
+                    <div class="col-md-4"><label class="form-label small">Mô tả</label><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả sản phẩm"></div>
+                    <div class="col-md-3"><label class="form-label small">Tải ảnh từ máy (JPG/PNG/WebP)</label><input type="file" name="image_file" accept="image/*" class="form-control"></div>
+                    <div class="col-md-3"><label class="form-label small">Hoặc dán link / đường dẫn ảnh</label><input type="text" name="hinh_anh" class="form-control" placeholder="/images/sp21.jpg hoặc https://..."></div>
+                    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-jb w-100" type="submit">Thêm SP</button></div>
                 </form>
             </div>
         </div>
@@ -57,26 +58,30 @@
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
-                <tr><th>Mã</th><th>Tên sản phẩm</th><th>Loại</th><th>ĐVT</th><th>Đơn giá</th><th>Trạng thái</th><th class="text-end">Cập nhật / Đổi trạng thái</th></tr>
+                <tr><th>Mã</th><th>Ảnh</th><th>Tên / Loại / ĐVT / Giá / Đổi ảnh</th><th>Trạng thái</th><th class="text-end">Kinh doanh</th></tr>
             </thead>
             <tbody>
                 {% for sp in products %}
                 <tr>
                     <td>#{{ sp.MaSP }}</td>
-                    <td colspan="4">
-                        <form method="post" action="{{ url_for('admin.update_product', sp_id=sp.MaSP) }}" class="row g-1 align-items-center">
+                    <td>
+                        <img src="{{ sp.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" alt="{{ sp.TenSP }}" class="rounded-2 border" style="width:52px;height:52px;object-fit:cover">
+                    </td>
+                    <td>
+                        <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.update_product', sp_id=sp.MaSP) }}" class="row g-1 align-items-center">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="mo_ta" value="{{ sp.MoTa or '' }}">
                             <input type="hidden" name="hinh_anh" value="{{ sp.HinhAnh or '' }}">
-                            <div class="col-md-4"><input type="text" name="ten_sp" class="form-control form-control-sm fw-semibold" value="{{ sp.TenSP }}" required></div>
-                            <div class="col-md-3">
+                            <div class="col-md-3"><input type="text" name="ten_sp" class="form-control form-control-sm fw-semibold" value="{{ sp.TenSP }}" required></div>
+                            <div class="col-md-2">
                                 <select name="ma_loai_sp" class="form-select form-select-sm">
                                     {% for c in categories %}<option value="{{ c.MaLoaiSP }}" {% if c.MaLoaiSP == sp.MaLoaiSP %}selected{% endif %}>{{ c.TenLoaiSP }}</option>{% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-2"><input type="text" name="don_vi_tinh" class="form-control form-control-sm" value="{{ sp.DonViTinh }}" required></div>
+                            <div class="col-md-1"><input type="text" name="don_vi_tinh" class="form-control form-control-sm" value="{{ sp.DonViTinh }}" required></div>
                             <div class="col-md-2"><input type="number" name="don_gia" class="form-control form-control-sm text-end" value="{{ sp.DonGia }}" min="0" required></div>
-                            <div class="col-md-1"><button class="btn btn-outline-primary btn-sm" type="submit" title="Lưu"><i class="bi bi-save"></i></button></div>
+                            <div class="col-md-3"><input type="file" name="image_file" accept="image/*" class="form-control form-control-sm" title="Chọn ảnh mới cho món"></div>
+                            <div class="col-md-1"><button class="btn btn-outline-primary btn-sm w-100" type="submit" title="Lưu thay đổi & ảnh"><i class="bi bi-save"></i></button></div>
                         </form>
                     </td>
                     <td><span class="badge bg-{{ sp.TrangThai|badge }}">{{ sp.TrangThai }}</span></td>

@@ -9,8 +9,10 @@ from __future__ import annotations
 import io
 import os
 import sys
+import tempfile
 import unittest
 from datetime import date, datetime
+from pathlib import Path
 from unittest.mock import patch
 
 from openpyxl import load_workbook
@@ -25,6 +27,7 @@ from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE
 from utils.auth import hash_password, verify_password
 from utils.db import AppDBError, translate_sql_error
 from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
+from utils.uploads import ImageUploadError, resolve_image_url, save_uploaded_image
 
 
 SAMPLE_SHA256 = "707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da"
@@ -286,6 +289,64 @@ class JollibeeWebTests(unittest.TestCase):
         res = self.client.get("/reports")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Dashboard", res.get_data(as_text=True))
+
+    # --- 8. Tải ảnh và chuẩn hóa URL ảnh món ăn ---
+
+    def test_resolve_image_url_variants(self) -> None:
+        with self.app.test_request_context():
+            self.assertTrue(resolve_image_url(None).endswith("/static/images/food-placeholder.svg"))
+            self.assertEqual(resolve_image_url("/images/sp01.jpg"), "/static/images/sp01.jpg")
+            self.assertEqual(resolve_image_url("/static/images/uploads/sp_1.png"), "/static/images/uploads/sp_1.png")
+            self.assertEqual(resolve_image_url("https://example.com/ga.jpg"), "https://example.com/ga.jpg")
+
+    @patch("models.menu_model.update_product")
+    @patch("models.menu_model.create_product")
+    def test_admin_product_image_upload_and_reject_bad_ext(self, mock_create, mock_update) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.app.config["UPLOAD_BASE_DIR"] = Path(tmp)
+            self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+
+            # Tải ảnh PNG hợp lệ khi thêm sản phẩm
+            res = self.client.post(
+                "/admin/products",
+                data={
+                    "ten_sp": "Gà rán mới",
+                    "ma_loai_sp": "1",
+                    "don_vi_tinh": "phần",
+                    "don_gia": "49000",
+                    "image_file": (io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "ga_ran.png"),
+                },
+                content_type="multipart/form-data",
+            )
+            self.assertEqual(res.status_code, 302)
+            mock_create.assert_called_once()
+            saved_url = mock_create.call_args[0][5]
+            self.assertTrue(saved_url.startswith("/static/images/uploads/sp_"))
+            self.assertTrue((Path(tmp) / saved_url.lstrip("/")).exists())
+
+            # Cập nhật ảnh món đã có
+            res2 = self.client.post(
+                "/admin/products/1/update",
+                data={
+                    "ten_sp": "Gà giòn",
+                    "ma_loai_sp": "1",
+                    "don_vi_tinh": "miếng",
+                    "don_gia": "39000",
+                    "image_file": (io.BytesIO(b"\xff\xd8\xff\xe0fake"), "new_pic.jpg"),
+                },
+                content_type="multipart/form-data",
+            )
+            self.assertEqual(res2.status_code, 302)
+            mock_update.assert_called_once()
+            updated_url = mock_update.call_args[0][6]
+            self.assertTrue(updated_url.startswith("/static/images/uploads/sp1_"))
+
+            # Từ chối định dạng tệp không phải ảnh
+            from werkzeug.datastructures import FileStorage
+
+            bad_file = FileStorage(stream=io.BytesIO(b"bad"), filename="malware.exe")
+            with self.assertRaises(ImageUploadError):
+                save_uploaded_image(bad_file, Path(tmp))
 
 
 if __name__ == "__main__":

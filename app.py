@@ -30,6 +30,7 @@ from utils.formatting import (
     status_badge,
     validate_csrf,
 )
+from utils.uploads import resolve_image_url
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -44,6 +45,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.jinja_env.filters["dt"] = format_datetime
     app.jinja_env.filters["d"] = format_date
     app.jinja_env.filters["badge"] = status_badge
+    app.jinja_env.filters["img_url"] = resolve_image_url
 
     # Kiểm tra CSRF cho mọi POST/PUT/DELETE (có thể tắt trong unit test qua WTF_CSRF_ENABLED=False)
     @app.before_request
@@ -93,6 +95,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.errorhandler(404)
     def handle_404(_err):
         return render_template("errors/error.html", code=404, title="Không tìm thấy trang", message="Đường dẫn bạn truy cập không tồn tại."), 404
+
+    @app.errorhandler(413)
+    def handle_413(_err):
+        return render_template("errors/error.html", code=413, title="Tệp tải lên quá lớn", message="Dung lượng ảnh tải lên vượt quá giới hạn 5MB. Vui lòng chọn ảnh nhỏ hơn."), 413
 
     @app.errorhandler(500)
     def handle_500(_err):
