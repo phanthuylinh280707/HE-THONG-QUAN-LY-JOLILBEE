@@ -494,18 +494,18 @@ SET IDENTITY_INSERT CHUCVU OFF;
 -- NHANVIEN (12 bản ghi)
 SET IDENTITY_INSERT NHANVIEN ON;
 INSERT INTO NHANVIEN (MaNhanVien, HoTen, NgaySinh, GioiTinh, SoDienThoai, DiaChi, SoCCCD, NgayVaoLam, MaChucVu, TenDangNhap, MatKhau, TrangThai) VALUES
-  (1, N'Nguyễn Văn Hùng', '1988-03-12', N'Nam', '0905000001', N'11 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000001', '2022-01-01', 1, 'nv01', '@123', N'Đang làm việc'),
-  (2, N'Trần Thị Mai', '1999-07-21', N'Nữ', '0905000002', N'12 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000002', '2022-02-01', 2, 'nv02', '@123', N'Đang làm việc'),
-  (3, N'Lê Thị Hoa', '2000-01-15', N'Nữ', '0905000003', N'13 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000003', '2022-03-01', 2, 'nv03', '@123', N'Đang làm việc'),
-  (4, N'Phạm Quốc Bảo', '2003-05-30', N'Nam', '0905000004', N'14 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000004', '2022-04-01', 3, 'nv04', '@123', N'Đang làm việc'),
-  (5, N'Hoàng Thị Lan', '2002-11-02', N'Nữ', '0905000005', N'15 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000005', '2022-05-01', 3, 'nv05', '@123', N'Đang làm việc'),
-  (6, N'Võ Minh Tuấn', '1997-09-09', N'Nam', '0905000006', N'16 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000006', '2022-06-01', 4, 'nv06', '@123', N'Đang làm việc'),
-  (7, N'Đặng Văn Khoa', '1998-12-25', N'Nam', '0905000007', N'17 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000007', '2022-07-01', 4, 'nv07', '@123', N'Đang làm việc'),
-  (8, N'Bùi Thị Thu', '1995-04-18', N'Nữ', '0905000008', N'18 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000008', '2022-08-01', 5, 'nv08', '@123', N'Đang làm việc'),
-  (9, N'Nguyễn Hữu Phúc', '2001-08-08', N'Nam', '0905000009', N'19 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000009', '2022-09-01', 6, 'nv09', '@123', N'Đang làm việc'),
-  (10, N'Trương Văn Long', '2000-02-14', N'Nam', '0905000010', N'20 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000010', '2022-01-01', 6, 'nv10', '@123', N'Đang làm việc'),
-  (11, N'Lê Văn Nam', '1985-06-06', N'Nam', '0905000011', N'21 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000011', '2022-02-01', 7, 'nv11', '@123', N'Đang làm việc'),
-  (12, N'Phan Thị Ngọc', '1999-10-10', N'Nữ', '0905000012', N'22 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000012', '2022-03-01', 2, 'nv12', '@123', N'Đã nghỉ việc');
+  (1, N'Nguyễn Văn Hùng', '1988-03-12', N'Nam', '0905000001', N'11 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000001', '2022-01-01', 1, 'nv01', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (2, N'Trần Thị Mai', '1999-07-21', N'Nữ', '0905000002', N'12 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000002', '2022-02-01', 2, 'nv02', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (3, N'Lê Thị Hoa', '2000-01-15', N'Nữ', '0905000003', N'13 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000003', '2022-03-01', 2, 'nv03', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (4, N'Phạm Quốc Bảo', '2003-05-30', N'Nam', '0905000004', N'14 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000004', '2022-04-01', 3, 'nv04', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (5, N'Hoàng Thị Lan', '2002-11-02', N'Nữ', '0905000005', N'15 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000005', '2022-05-01', 3, 'nv05', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (6, N'Võ Minh Tuấn', '1997-09-09', N'Nam', '0905000006', N'16 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000006', '2022-06-01', 4, 'nv06', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (7, N'Đặng Văn Khoa', '1998-12-25', N'Nam', '0905000007', N'17 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000007', '2022-07-01', 4, 'nv07', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (8, N'Bùi Thị Thu', '1995-04-18', N'Nữ', '0905000008', N'18 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000008', '2022-08-01', 5, 'nv08', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (9, N'Nguyễn Hữu Phúc', '2001-08-08', N'Nam', '0905000009', N'19 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000009', '2022-09-01', 6, 'nv09', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (10, N'Trương Văn Long', '2000-02-14', N'Nam', '0905000010', N'20 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000010', '2022-01-01', 6, 'nv10', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (11, N'Lê Văn Nam', '1985-06-06', N'Nam', '0905000011', N'21 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000011', '2022-02-01', 7, 'nv11', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đang làm việc'),
+  (12, N'Phan Thị Ngọc', '1999-10-10', N'Nữ', '0905000012', N'22 Lê Lợi, phường Vĩnh Ninh, thành phố Huế', '046090000012', '2022-03-01', 2, 'nv12', '707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da', N'Đã nghỉ việc');
 SET IDENTITY_INSERT NHANVIEN OFF;
 
 -- CA_LAMVIEC (2 bản ghi)
