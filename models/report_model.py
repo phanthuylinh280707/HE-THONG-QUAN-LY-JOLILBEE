@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from utils.db import db_cursor, query_all, query_one, rows_to_dicts
+from utils.db import AppDBError, db_cursor, query_all, query_one, rows_to_dicts
 
 
 def get_revenue_report_via_sp(tu_ngay: str, den_ngay: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -16,6 +16,176 @@ def get_revenue_report_via_sp(tu_ngay: str, den_ngay: str) -> tuple[list[dict[st
         if cur.nextset():
             by_channel = rows_to_dicts(cur)
         return by_day, by_channel
+
+
+def get_revenue_by_period(
+    tu_ngay: str,
+    den_ngay: str,
+    group_by: str = "day",
+    channel_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Thống kê doanh thu theo Ngày / Tháng / Quý, có hỗ trợ lọc theo kênh đặt hàng."""
+    if tu_ngay > den_ngay:
+        raise AppDBError("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.", code=50030)
+
+    if group_by == "day" and channel_id is None:
+        by_day, _ = get_revenue_report_via_sp(tu_ngay, den_ngay)
+        for row in by_day:
+            row["KyBaoCao"] = row["Ngay"]
+        return by_day
+
+    channel_filter = "AND dh.MaKenh = ?" if channel_id is not None else ""
+    params: list[Any] = [tu_ngay, den_ngay]
+    if channel_id is not None:
+        params.append(channel_id)
+
+    if group_by == "month":
+        sql = f"""
+            SELECT FORMAT(hd.NgayLap, 'MM/yyyy') AS KyBaoCao,
+                   YEAR(hd.NgayLap) AS Nam,
+                   MONTH(hd.NgayLap) AS KySo,
+                   COUNT(*) AS SoHoaDon,
+                   SUM(hd.TongTienHang) AS TongTienHang,
+                   SUM(hd.TienGiamGia) AS TongGiamGia,
+                   SUM(hd.PhiGiaoHang) AS TongPhiGiao,
+                   SUM(hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS DoanhThu
+            FROM HOADON hd
+            JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+            WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+              {channel_filter}
+            GROUP BY YEAR(hd.NgayLap), MONTH(hd.NgayLap), FORMAT(hd.NgayLap, 'MM/yyyy')
+            ORDER BY Nam, KySo
+        """
+    elif group_by == "quarter":
+        sql = f"""
+            SELECT CONCAT(N'Quý ', DATEPART(QUARTER, hd.NgayLap), '/', YEAR(hd.NgayLap)) AS KyBaoCao,
+                   YEAR(hd.NgayLap) AS Nam,
+                   DATEPART(QUARTER, hd.NgayLap) AS KySo,
+                   COUNT(*) AS SoHoaDon,
+                   SUM(hd.TongTienHang) AS TongTienHang,
+                   SUM(hd.TienGiamGia) AS TongGiamGia,
+                   SUM(hd.PhiGiaoHang) AS TongPhiGiao,
+                   SUM(hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS DoanhThu
+            FROM HOADON hd
+            JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+            WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+              {channel_filter}
+            GROUP BY YEAR(hd.NgayLap), DATEPART(QUARTER, hd.NgayLap)
+            ORDER BY Nam, KySo
+        """
+    else:
+        sql = f"""
+            SELECT CAST(hd.NgayLap AS DATE) AS Ngay,
+                   CAST(hd.NgayLap AS DATE) AS KyBaoCao,
+                   COUNT(*) AS SoHoaDon,
+                   SUM(hd.TongTienHang) AS TongTienHang,
+                   SUM(hd.TienGiamGia) AS TongGiamGia,
+                   SUM(hd.PhiGiaoHang) AS TongPhiGiao,
+                   SUM(hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS DoanhThu
+            FROM HOADON hd
+            JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+            WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+              {channel_filter}
+            GROUP BY CAST(hd.NgayLap AS DATE)
+            ORDER BY Ngay
+        """
+    return query_all(sql, tuple(params))
+
+
+def get_revenue_by_category(
+    tu_ngay: str,
+    den_ngay: str,
+    channel_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Doanh thu tiền hàng theo nhóm sản phẩm (LOAISP) và nhóm Combo trong kỳ."""
+    channel_filter = "AND dh.MaKenh = ?" if channel_id is not None else ""
+    params: list[Any] = [tu_ngay, den_ngay]
+    if channel_id is not None:
+        params.append(channel_id)
+
+    sql = f"""
+        SELECT COALESCE(l.TenLoaiSP, N'Combo ưu đãi') AS NhomHang,
+               SUM(ct.SoLuong) AS SoLuongBan,
+               SUM(ct.SoLuong * ct.DonGiaBan) AS DoanhThu
+        FROM HOADON hd
+        JOIN DONHANG dh    ON dh.MaDonHang = hd.MaDonHang
+        JOIN CT_DONHANG ct ON ct.MaDonHang = dh.MaDonHang
+        LEFT JOIN SANPHAM sp ON sp.MaSP = ct.MaSP
+        LEFT JOIN LOAISP l   ON l.MaLoaiSP = sp.MaLoaiSP
+        WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+          {channel_filter}
+        GROUP BY COALESCE(l.TenLoaiSP, N'Combo ưu đãi')
+        ORDER BY DoanhThu DESC
+    """
+    return query_all(sql, tuple(params))
+
+
+def get_revenue_by_payment_method(
+    tu_ngay: str,
+    den_ngay: str,
+    channel_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Thống kê doanh thu theo phương thức thanh toán và trạng thái đối soát."""
+    channel_filter = "AND dh.MaKenh = ?" if channel_id is not None else ""
+    params: list[Any] = [tu_ngay, den_ngay]
+    if channel_id is not None:
+        params.append(channel_id)
+
+    sql = f"""
+        SELECT tt.PhuongThuc,
+               COUNT(*) AS SoGiaoDich,
+               SUM(tt.SoTien) AS TongTien,
+               SUM(CASE WHEN tt.TrangThai = N'Thành công' THEN tt.SoTien ELSE 0 END) AS DaThuThanhCong,
+               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS ChoDoiSoat
+        FROM THANHTOAN tt
+        JOIN HOADON hd  ON hd.MaHoaDon = tt.MaHoaDon
+        JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+        WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+          AND tt.TrangThai <> N'Hoàn tiền'
+          {channel_filter}
+        GROUP BY tt.PhuongThuc
+        ORDER BY TongTien DESC
+    """
+    return query_all(sql, tuple(params))
+
+
+def list_revenue_invoices(
+    tu_ngay: str,
+    den_ngay: str,
+    channel_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Bảng kê chi tiết hóa đơn phát sinh trong kỳ báo cáo doanh thu."""
+    channel_filter = "AND dh.MaKenh = ?" if channel_id is not None else ""
+    params: list[Any] = [tu_ngay, den_ngay]
+    if channel_id is not None:
+        params.append(channel_id)
+
+    sql = f"""
+        SELECT hd.MaHoaDon, hd.MaDonHang, hd.NgayLap,
+               kd.TenKenh, dh.LoaiPhucVu,
+               nv.HoTen AS NhanVienLap,
+               kh.HoTen AS TenKhachHang,
+               km.TenKM,
+               hd.TongTienHang, hd.TienGiamGia, hd.PhiGiaoHang,
+               (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+               tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
+        FROM HOADON hd
+        JOIN DONHANG dh     ON dh.MaDonHang = hd.MaDonHang
+        JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
+        JOIN NHANVIEN nv    ON nv.MaNhanVien = hd.MaNhanVienLap
+        LEFT JOIN KHACHHANG kh ON kh.MaKhachHang = dh.MaKhachHang
+        LEFT JOIN KHUYENMAI km ON km.MaKM = hd.MaKM
+        OUTER APPLY (
+            SELECT TOP 1 PhuongThuc, TrangThai
+            FROM THANHTOAN
+            WHERE MaHoaDon = hd.MaHoaDon
+            ORDER BY ThoiGian DESC
+        ) tt
+        WHERE hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
+          {channel_filter}
+        ORDER BY hd.NgayLap DESC, hd.MaHoaDon DESC
+    """
+    return query_all(sql, tuple(params))
 
 
 def get_top_selling_products(tu_ngay: str, den_ngay: str, limit: int = 5) -> list[dict[str, Any]]:

@@ -23,8 +23,8 @@ if PROJECT_DIR not in sys.path:
 from app import create_app
 from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE_WAREHOUSE
 from utils.auth import hash_password, verify_password
-from utils.db import translate_sql_error
-from utils.exporters import build_revenue_excel, build_revenue_pdf
+from utils.db import AppDBError, translate_sql_error
+from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
 
 
 SAMPLE_SHA256 = "707decd41e2cd8af7774cbe492c7bf4ae8f740445d8f7a283eff476bc03a81da"
@@ -216,6 +216,64 @@ class JollibeeWebTests(unittest.TestCase):
         pdf_bytes = pdf_stream.read()
         self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
         self.assertGreater(len(pdf_bytes), 1500)
+
+        csv_stream = build_revenue_csv("2026-11-23", "2026-11-25", by_day, by_channel)
+        csv_text = csv_stream.read().decode("utf-8-sig")
+        self.assertIn("TỔNG CỘNG,12,", csv_text)
+        self.assertIn("1882012", csv_text)
+        self.assertIn("GrabFood", csv_text)
+
+    @patch("models.report_model.list_revenue_invoices", return_value=[])
+    @patch("models.report_model.get_revenue_by_payment_method", return_value=[])
+    @patch("models.report_model.get_revenue_by_category", return_value=[])
+    @patch("models.report_model.get_revenue_report_via_sp", return_value=([], []))
+    @patch(
+        "models.report_model.get_revenue_by_period",
+        return_value=[
+            {
+                "KyBaoCao": "11/2026",
+                "SoHoaDon": 12,
+                "TongTienHang": 1908000,
+                "TongGiamGia": 90988,
+                "TongPhiGiao": 65000,
+                "DoanhThu": 1882012,
+            }
+        ],
+    )
+    @patch("models.order_model.list_channels", return_value=[])
+    @patch("models.report_model.get_default_report_date_range", return_value=("2026-11-23", "2026-11-25"))
+    def test_revenue_report_page_rbac_and_render(self, *_mocks) -> None:
+        # Không phải Quản lý -> bị chặn 403
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.get("/reports/revenue").status_code, 403)
+        self.assertEqual(self.client.get("/reports/export/csv").status_code, 403)
+
+        # Quản lý -> 200 và hiển thị đúng tổng doanh thu
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.get("/reports/revenue?tu_ngay=2026-11-01&den_ngay=2026-11-30&group_by=month")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Báo cáo Doanh thu chi tiết", html)
+        self.assertIn("1.882.012 đ", html)
+
+    @patch("models.report_model.get_revenue_report_via_sp")
+    def test_export_csv_route(self, mock_sp) -> None:
+        mock_sp.return_value = (
+            [{"Ngay": date(2026, 11, 23), "SoHoaDon": 7, "TongTienHang": 1272000, "TongGiamGia": 65288, "TongPhiGiao": 30000, "DoanhThu": 1236712}],
+            [{"TenKenh": "Tại quầy", "SoHoaDon": 7, "DoanhThu": 1236712}],
+        )
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.get("/reports/export/csv?tu_ngay=2026-11-23&den_ngay=2026-11-25")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("text/csv", res.content_type)
+        self.assertIn("1236712", res.get_data().decode("utf-8-sig"))
+
+    def test_revenue_by_period_rejects_invalid_date_range(self) -> None:
+        from models import report_model
+
+        with self.assertRaises(AppDBError) as ctx:
+            report_model.get_revenue_by_period("2026-12-01", "2026-11-01")
+        self.assertEqual(ctx.exception.code, 50030)
 
     @patch("models.inventory_model.list_expiring_lots", return_value=[])
     @patch("models.inventory_model.list_low_stock_alerts", return_value=[])

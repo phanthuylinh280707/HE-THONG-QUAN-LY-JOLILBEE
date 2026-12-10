@@ -1,29 +1,33 @@
-"""Controller Dashboard thống kê tổng quan, cảnh báo kho và xuất báo cáo PDF / Excel."""
+"""Controller Dashboard thống kê tổng quan, Báo cáo doanh thu chi tiết và xuất PDF / Excel / CSV."""
 
 from __future__ import annotations
 
 from flask import Blueprint, flash, redirect, render_template, request, send_file, url_for
 
 from config import ROLE_MANAGER
-from models import inventory_model, report_model
+from models import inventory_model, order_model, report_model
 from utils.auth import role_required
 from utils.db import AppDBError
-from utils.exporters import build_revenue_excel, build_revenue_pdf
+from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
 
 report_bp = Blueprint("report", __name__, url_prefix="/reports")
 
 
-@report_bp.route("")
-@role_required(ROLE_MANAGER)
-def dashboard():
+def _resolve_dates() -> tuple[str, str]:
     default_from, default_to = ("2026-11-23", "2026-11-25")
     try:
         default_from, default_to = report_model.get_default_report_date_range()
     except AppDBError:
         pass
-
     tu_ngay = (request.args.get("tu_ngay") or "").strip() or default_from
     den_ngay = (request.args.get("den_ngay") or "").strip() or default_to
+    return tu_ngay, den_ngay
+
+
+@report_bp.route("")
+@role_required(ROLE_MANAGER)
+def dashboard():
+    tu_ngay, den_ngay = _resolve_dates()
     alert_date = (request.args.get("alert_date") or "").strip() or den_ngay
 
     try:
@@ -63,6 +67,55 @@ def dashboard():
     )
 
 
+@report_bp.route("/revenue")
+@role_required(ROLE_MANAGER)
+def revenue():
+    """Trang Báo cáo doanh thu chuyên sâu: theo Ngày/Tháng/Quý, Kênh, Nhóm hàng, Thanh toán & Bảng kê HĐ."""
+    tu_ngay, den_ngay = _resolve_dates()
+    group_by = request.args.get("group_by") or "day"
+    if group_by not in ("day", "month", "quarter"):
+        group_by = "day"
+    channel_raw = (request.args.get("channel") or "").strip()
+    channel_id = int(channel_raw) if channel_raw.isdigit() else None
+
+    try:
+        channels = order_model.list_channels()
+        by_period = report_model.get_revenue_by_period(tu_ngay, den_ngay, group_by=group_by, channel_id=channel_id)
+        _, by_channel = report_model.get_revenue_report_via_sp(tu_ngay, den_ngay)
+        by_category = report_model.get_revenue_by_category(tu_ngay, den_ngay, channel_id=channel_id)
+        by_payment = report_model.get_revenue_by_payment_method(tu_ngay, den_ngay, channel_id=channel_id)
+        invoices = report_model.list_revenue_invoices(tu_ngay, den_ngay, channel_id=channel_id)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        channels, by_period, by_channel, by_category, by_payment, invoices = [], [], [], [], [], []
+
+    total_hd = sum(int(r.get("SoHoaDon") or 0) for r in by_period)
+    total_dt = sum(int(r.get("DoanhThu") or 0) for r in by_period)
+    summary = {
+        "SoHoaDon": total_hd,
+        "TongTienHang": sum(int(r.get("TongTienHang") or 0) for r in by_period),
+        "TongGiamGia": sum(int(r.get("TongGiamGia") or 0) for r in by_period),
+        "TongPhiGiao": sum(int(r.get("TongPhiGiao") or 0) for r in by_period),
+        "DoanhThu": total_dt,
+        "TrungBinhHoaDon": round(total_dt / total_hd) if total_hd > 0 else 0,
+    }
+
+    return render_template(
+        "reports/revenue.html",
+        tu_ngay=tu_ngay,
+        den_ngay=den_ngay,
+        group_by=group_by,
+        selected_channel=channel_id,
+        channels=channels,
+        summary=summary,
+        by_period=by_period,
+        by_channel=by_channel,
+        by_category=by_category,
+        by_payment=by_payment,
+        invoices=invoices,
+    )
+
+
 @report_bp.route("/export/excel")
 @role_required(ROLE_MANAGER)
 def export_excel():
@@ -80,7 +133,7 @@ def export_excel():
         )
     except AppDBError as exc:
         flash(exc.message, "danger")
-        return redirect(url_for("report.dashboard", tu_ngay=tu_ngay, den_ngay=den_ngay))
+        return redirect(url_for("report.revenue", tu_ngay=tu_ngay, den_ngay=den_ngay))
 
 
 @report_bp.route("/export/pdf")
@@ -100,4 +153,24 @@ def export_pdf():
         )
     except AppDBError as exc:
         flash(exc.message, "danger")
-        return redirect(url_for("report.dashboard", tu_ngay=tu_ngay, den_ngay=den_ngay))
+        return redirect(url_for("report.revenue", tu_ngay=tu_ngay, den_ngay=den_ngay))
+
+
+@report_bp.route("/export/csv")
+@role_required(ROLE_MANAGER)
+def export_csv():
+    tu_ngay = (request.args.get("tu_ngay") or "2026-11-23").strip()
+    den_ngay = (request.args.get("den_ngay") or "2026-11-25").strip()
+    try:
+        by_day, by_channel = report_model.get_revenue_report_via_sp(tu_ngay, den_ngay)
+        stream = build_revenue_csv(tu_ngay, den_ngay, by_day, by_channel)
+        filename = f"BaoCaoDoanhThu_Jollibee_{tu_ngay}_den_{den_ngay}.csv"
+        return send_file(
+            stream,
+            as_attachment=True,
+            download_name=filename,
+            mimetype="text/csv; charset=utf-8",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("report.revenue", tu_ngay=tu_ngay, den_ngay=den_ngay))
