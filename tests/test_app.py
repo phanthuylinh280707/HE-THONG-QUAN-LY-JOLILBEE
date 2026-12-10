@@ -348,6 +348,21 @@ class JollibeeWebTests(unittest.TestCase):
             with self.assertRaises(ImageUploadError):
                 save_uploaded_image(bad_file, Path(tmp))
 
+    def test_db_connect_windows_auth_connection_string(self) -> None:
+        import db_connect
+
+        env_win = {
+            "DB_HOST": r"localhost\SQLEXPRESS",
+            "DB_NAME": "JollibeeDB",
+            "DB_TRUSTED_CONNECTION": "yes",
+            "DB_TRUST_CERT": "yes",
+        }
+        with patch.dict(os.environ, env_win, clear=True):
+            with patch.object(db_connect, "_resolve_odbc_driver", return_value="ODBC Driver 17 for SQL Server"):
+                conn_str = db_connect._build_connection_string()
+                self.assertIn("Trusted_Connection=yes;", conn_str)
+                self.assertNotIn("UID=", conn_str)
+
 
 if __name__ == "__main__":
     unittest.main()
