@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}Báo cáo Doanh thu — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-cash-coin text-danger"></i> Báo cáo Doanh thu chi tiết</h2>
+        <div class="text-muted small">Tổng hợp theo Ngày / Tháng / Quý, Kênh đặt hàng, Nhóm món, Phương thức thanh toán và Bảng kê hóa đơn</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('report.export_excel', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-excel"></i> Xuất Excel
+        </a>
+        <a href="{{ url_for('report.export_pdf', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="btn btn-danger btn-sm">
+            <i class="bi bi-file-earmark-pdf"></i> Xuất PDF
+        </a>
+        <a href="{{ url_for('report.export_csv', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-filetype-csv"></i> Xuất CSV
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-printer"></i> In báo cáo
+        </button>
+    </div>
+</div>
+
+<!-- Tiêu đề chỉ hiển thị khi in -->
+<div class="d-none d-print-block text-center mb-3">
+    <h4 class="fw-bold text-danger mb-0">{{ STORE_NAME }}</h4>
+    <div class="small">{{ STORE_ADDRESS }}</div>
+    <h5 class="fw-bold mt-2">BÁO CÁO DOANH THU TỪ {{ tu_ngay }} ĐẾN {{ den_ngay }}</h5>
+</div>
+
+<!-- Bộ lọc báo cáo -->
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4 no-print">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Từ ngày</label>
+            <input type="date" name="tu_ngay" value="{{ tu_ngay }}" class="form-control">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Đến ngày</label>
+            <input type="date" name="den_ngay" value="{{ den_ngay }}" class="form-control">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Nhóm theo kỳ</label>
+            <select name="group_by" class="form-select">
+                <option value="day" {% if group_by == 'day' %}selected{% endif %}>Theo ngày</option>
+                <option value="month" {% if group_by == 'month' %}selected{% endif %}>Theo tháng</option>
+                <option value="quarter" {% if group_by == 'quarter' %}selected{% endif %}>Theo quý</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Kênh đặt hàng</label>
+            <select name="channel" class="form-select">
+                <option value="">Tất cả kênh</option>
+                {% for k in channels %}
+                    <option value="{{ k.MaKenh }}" {% if selected_channel == k.MaKenh %}selected{% endif %}>{{ k.TenKenh }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-jb w-100"><i class="bi bi-funnel"></i> Lọc báo cáo</button>
+        </div>
+    </div>
+</form>
+
+<!-- 4 Thẻ chỉ số tổng hợp -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-danger">
+            <div class="small text-muted">Doanh thu thực trong kỳ</div>
+            <div class="fs-4 fw-bold text-danger">{{ summary.DoanhThu|vnd }}</div>
+            <div class="small text-muted">{{ summary.SoHoaDon }} hóa đơn</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-primary">
+            <div class="small text-muted">Tổng tiền hàng (chưa giảm)</div>
+            <div class="fs-4 fw-bold text-primary">{{ summary.TongTienHang|vnd }}</div>
+            <div class="small text-muted">TB/hóa đơn: {{ summary.TrungBinhHoaDon|vnd }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-success">
+            <div class="small text-muted">Tổng giảm giá (KM + Thành viên)</div>
+            <div class="fs-4 fw-bold text-success">-{{ summary.TongGiamGia|vnd }}</div>
+            <div class="small text-muted">Áp dụng trên hóa đơn</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card kpi-card p-3 border-start border-4 border-warning">
+            <div class="small text-muted">Tổng phí giao hàng</div>
+            <div class="fs-4 fw-bold">{{ summary.TongPhiGiao|vnd }}</div>
+            <div class="small text-muted">Đơn giao tận nơi</div>
+        </div>
+    </div>
+</div>
+
+<!-- Biểu đồ doanh thu -->
+<div class="row g-4 mb-4 no-print">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">
+                Biểu đồ doanh thu {% if group_by == 'month' %}theo tháng{% elif group_by == 'quarter' %}theo quý{% else %}theo ngày{% endif %}
+            </div>
+            <div class="card-body">
+                <canvas id="revPeriodChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Cơ cấu doanh thu theo nhóm sản phẩm</div>
+            <div class="card-body d-flex align-items-center justify-content-center">
+                <canvas id="revCatChart" height="190"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 1. Doanh thu theo kỳ -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white fw-bold">1. Bảng tổng hợp doanh thu theo kỳ ({{ tu_ngay }} → {{ den_ngay }})</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Kỳ báo cáo</th>
+                    <th class="text-center">Số hóa đơn</th>
+                    <th class="text-end">Tiền hàng</th>
+                    <th class="text-end">Giảm giá</th>
+                    <th class="text-end">Phí giao</th>
+                    <th class="text-end">Doanh thu thực</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in by_period %}
+                <tr>
+                    <td class="fw-semibold">{{ r.KyBaoCao|d if group_by == 'day' else r.KyBaoCao }}</td>
+                    <td class="text-center">{{ r.SoHoaDon }}</td>
+                    <td class="text-end">{{ r.TongTienHang|vnd }}</td>
+                    <td class="text-end text-success">-{{ r.TongGiamGia|vnd }}</td>
+                    <td class="text-end">{{ r.TongPhiGiao|vnd }}</td>
+                    <td class="text-end fw-bold text-danger">{{ r.DoanhThu|vnd }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-3">Không có dữ liệu doanh thu trong khoảng thời gian đã chọn.</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-warning fw-bold">
+                <tr>
+                    <td>TỔNG CỘNG</td>
+                    <td class="text-center">{{ summary.SoHoaDon }}</td>
+                    <td class="text-end">{{ summary.TongTienHang|vnd }}</td>
+                    <td class="text-end">-{{ summary.TongGiamGia|vnd }}</td>
+                    <td class="text-end">{{ summary.TongPhiGiao|vnd }}</td>
+                    <td class="text-end text-danger">{{ summary.DoanhThu|vnd }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<!-- 2 & 3. Theo kênh, Phương thức thanh toán & Nhóm hàng -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">2. Doanh thu theo phương thức thanh toán</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light">
+                        <tr><th>Phương thức</th><th class="text-center">Số GD</th><th class="text-end">Đã thu</th><th class="text-end">Chờ đối soát</th><th class="text-end">Tổng tiền</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for p in by_payment %}
+                        <tr>
+                            <td class="fw-semibold">{{ p.PhuongThuc }}</td>
+                            <td class="text-center">{{ p.SoGiaoDich }}</td>
+                            <td class="text-end text-success">{{ p.DaThuThanhCong|vnd }}</td>
+                            <td class="text-end text-warning">{{ p.ChoDoiSoat|vnd }}</td>
+                            <td class="text-end fw-bold">{{ p.TongTien|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">Không có giao dịch thanh toán.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold">3. Doanh thu theo nhóm món &amp; Kênh đặt hàng</div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 small">
+                    <thead class="table-light"><tr><th>Nhóm món / Combo</th><th class="text-center">Số lượng bán</th><th class="text-end">Tiền hàng</th></tr></thead>
+                    <tbody>
+                        {% for c in by_category %}
+                        <tr>
+                            <td class="fw-semibold">{{ c.NhomHang }}</td>
+                            <td class="text-center">{{ c.SoLuongBan }}</td>
+                            <td class="text-end fw-bold text-danger">{{ c.DoanhThu|vnd }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Chưa có dữ liệu nhóm món.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if by_channel %}
+            <div class="border-top p-2 bg-light small">
+                <strong>Theo kênh đặt hàng:</strong>
+                {% for k in by_channel %}
+                    <span class="badge bg-white text-dark border me-1">{{ k.TenKenh }}: {{ k.DoanhThu|vnd }} ({{ k.SoHoaDon }} HĐ)</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- 4. Bảng kê chi tiết hóa đơn trong kỳ -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold">4. Bảng kê chi tiết hóa đơn trong kỳ ({{ invoices|length }} hóa đơn)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã HĐ</th>
+                    <th>Ngày lập</th>
+                    <th>Kênh / Khách</th>
+                    <th>Phương thức</th>
+                    <th class="text-end">Tiền hàng</th>
+                    <th class="text-end">Giảm giá</th>
+                    <th class="text-end">Phí giao</th>
+                    <th class="text-end">Tổng thanh toán</th>
+                    <th class="text-end no-print">Xem/In</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hd in invoices %}
+                <tr>
+                    <td class="fw-bold text-danger">#{{ hd.MaHoaDon }}</td>
+                    <td>{{ hd.NgayLap|dt }}</td>
+                    <td><strong>{{ hd.TenKenh }}</strong> · {{ hd.TenKhachHang or 'Khách vãng lai' }}</td>
+                    <td>
+                        {{ hd.PhuongThuc or '—' }}
+                        {% if hd.TrangThaiTT %}<span class="badge bg-{{ hd.TrangThaiTT|badge }}">{{ hd.TrangThaiTT }}</span>{% endif %}
+                    </td>
+                    <td class="text-end">{{ hd.TongTienHang|vnd }}</td>
+                    <td class="text-end text-success">-{{ hd.TienGiamGia|vnd }}</td>
+                    <td class="text-end">{{ hd.PhiGiaoHang|vnd }}</td>
+                    <td class="text-end fw-bold text-danger">{{ hd.TongThanhToan|vnd }}</td>
+                    <td class="text-end no-print">
+                        <a href="{{ url_for('billing.invoice_print', invoice_id=hd.MaHoaDon) }}" class="btn btn-outline-success btn-sm py-0 px-2">
+                            <i class="bi bi-printer"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-muted py-3">Không có hóa đơn nào trong kỳ báo cáo.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+const pLabels = [{% for r in by_period %}"{{ r.KyBaoCao|d if group_by == 'day' else r.KyBaoCao }}"{% if not loop.last %},{% endif %}{% endfor %}];
+const pValues = [{% for r in by_period %}{{ r.DoanhThu or 0 }}{% if not loop.last %},{% endif %}{% endfor %}];
+const cLabels = [{% for c in by_category %}"{{ c.NhomHang }}"{% if not loop.last %},{% endif %}{% endfor %}];
+const cValues = [{% for c in by_category %}{{ c.DoanhThu or 0 }}{% if not loop.last %},{% endif %}{% endfor %}];
+
+if (document.getElementById("revPeriodChart")) {
+    new Chart(document.getElementById("revPeriodChart"), {
+        type: "bar",
+        data: {
+            labels: pLabels,
+            datasets: [{ label: "Doanh thu (VNĐ)", data: pValues, backgroundColor: "#c8102e", borderRadius: 6 }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+    });
+}
+if (document.getElementById("revCatChart")) {
+    new Chart(document.getElementById("revCatChart"), {
+        type: "doughnut",
+        data: {
+            labels: cLabels,
+            datasets: [{ data: cValues, backgroundColor: ["#c8102e", "#ffc72c", "#0d6efd", "#198754", "#6f42c1", "#fd7e14", "#20c997", "#6c757d"] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+}
+</script>
+{% endblock %}

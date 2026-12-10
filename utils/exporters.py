@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import os
 from datetime import datetime
@@ -268,5 +269,53 @@ def build_revenue_pdf(
     elements.append(t2)
 
     doc.build(elements)
+    buffer.seek(0)
+    return buffer
+
+
+def build_revenue_csv(
+    tu_ngay: str,
+    den_ngay: str,
+    by_day: list[dict[str, Any]],
+    by_channel: list[dict[str, Any]],
+) -> io.BytesIO:
+    """Tạo tệp CSV (UTF-8-SIG tương thích Excel tiếng Việt) cho báo cáo doanh thu."""
+    text_io = io.StringIO()
+    writer = csv.writer(text_io)
+    writer.writerow(["JOLLIBEE CHI NHÁNH 156 NGUYỄN HUỆ, HUẾ"])
+    writer.writerow([f"BÁO CÁO DOANH THU TỪ {tu_ngay} ĐẾN {den_ngay}"])
+    writer.writerow([])
+    writer.writerow(["1. DOANH THU THEO NGÀY"])
+    writer.writerow(["Ngày", "Số hóa đơn", "Tổng tiền hàng (đ)", "Tổng giảm giá (đ)", "Tổng phí giao (đ)", "Doanh thu (đ)"])
+
+    totals = [0, 0, 0, 0, 0]
+    for item in by_day:
+        vals = [
+            int(item.get("SoHoaDon") or 0),
+            int(item.get("TongTienHang") or 0),
+            int(item.get("TongGiamGia") or 0),
+            int(item.get("TongPhiGiao") or 0),
+            int(item.get("DoanhThu") or 0),
+        ]
+        for i in range(5):
+            totals[i] += vals[i]
+        writer.writerow([format_date(item.get("Ngay"))] + vals)
+    writer.writerow(["TỔNG CỘNG"] + totals)
+
+    writer.writerow([])
+    writer.writerow(["2. DOANH THU THEO KÊNH ĐẶT HÀNG"])
+    writer.writerow(["Kênh đặt hàng", "Số hóa đơn", "Doanh thu (đ)"])
+    ch_hd = 0
+    ch_dt = 0
+    for item in by_channel:
+        so_hd = int(item.get("SoHoaDon") or 0)
+        dt = int(item.get("DoanhThu") or 0)
+        ch_hd += so_hd
+        ch_dt += dt
+        writer.writerow([item.get("TenKenh") or "", so_hd, dt])
+    writer.writerow(["TỔNG CỘNG", ch_hd, ch_dt])
+
+    raw = text_io.getvalue().encode("utf-8-sig")
+    buffer = io.BytesIO(raw)
     buffer.seek(0)
     return buffer
