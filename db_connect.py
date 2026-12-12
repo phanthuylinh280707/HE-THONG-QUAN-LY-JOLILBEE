@@ -47,21 +47,19 @@ def _resolve_odbc_driver() -> str:
 
 
 def _build_connection_string() -> str:
-    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env.
-
-    Hỗ trợ cả hai chế độ:
-    - Windows Authentication: đặt DB_TRUSTED_CONNECTION=yes (không cần DB_USER/DB_PASS)
-    - SQL Server Authentication: điền DB_USER và DB_PASS
+    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env
     """
     host = os.getenv("DB_HOST", "").strip()
+    port = os.getenv("DB_PORT", "").strip()
     database = os.getenv("DB_NAME", "JollibeeDB").strip()
     user = os.getenv("DB_USER", "").strip()
     password = os.getenv("DB_PASS", "")
+    trusted = os.getenv("DB_TRUSTED_CONNECTION", "no").strip().lower() in ("yes", "true", "1")
     trust_cert = os.getenv("DB_TRUST_CERT", "yes").strip().lower()
     trusted_conn = os.getenv("DB_TRUSTED_CONNECTION", "no").strip().lower() in ("yes", "true", "1")
 
     required: list[tuple[str, str]] = [("DB_HOST", host), ("DB_NAME", database)]
-    if not trusted_conn:
+
         required.extend([("DB_USER", user), ("DB_PASS", password)])
 
     missing = [name for name, value in required if not value]
@@ -71,13 +69,13 @@ def _build_connection_string() -> str:
             + ", ".join(missing)
         )
 
+    server = f"{host},{port}" if port and "," not in host and "\\" not in host else host
     driver = _resolve_odbc_driver()
     trust_flag = "yes" if trust_cert in ("yes", "true", "1") else "no"
-    auth_part = "Trusted_Connection=yes;" if trusted_conn else f"UID={user};PWD={password};"
 
     return (
         f"DRIVER={{{driver}}};"
-        f"SERVER={host};"
+        f"SERVER={server};"
         f"DATABASE={database};"
         f"{auth_part}"
         f"Encrypt=yes;"
