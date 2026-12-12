@@ -373,10 +373,14 @@ def track_orders_public(keyword: str) -> list[dict[str, Any]]:
             SELECT dh.MaDonHang, dh.NgayDat, kd.TenKenh, dh.LoaiPhucVu, dh.SoBan,
                    dh.SoThuTuMangDi, dh.TrangThaiDon, hd.MaHoaDon,
                    (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0) FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
-                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan
+                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+                   tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
             FROM DONHANG dh
             JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
             LEFT JOIN HOADON hd ON hd.MaDonHang = dh.MaDonHang
+            OUTER APPLY (
+                SELECT TOP 1 PhuongThuc, TrangThai FROM THANHTOAN WHERE MaHoaDon = hd.MaHoaDon ORDER BY ThoiGian DESC
+            ) tt
             WHERE dh.MaDonHang = ? OR hd.MaHoaDon = ?
             ORDER BY dh.NgayDat DESC
             """,
@@ -388,11 +392,15 @@ def track_orders_public(keyword: str) -> list[dict[str, Any]]:
             SELECT dh.MaDonHang, dh.NgayDat, kd.TenKenh, dh.LoaiPhucVu, dh.SoBan,
                    dh.SoThuTuMangDi, dh.TrangThaiDon, hd.MaHoaDon,
                    (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0) FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
-                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan
+                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+                   tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
             FROM KHACHHANG kh
             JOIN DONHANG dh ON dh.MaKhachHang = kh.MaKhachHang
             JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
             LEFT JOIN HOADON hd ON hd.MaDonHang = dh.MaDonHang
+            OUTER APPLY (
+                SELECT TOP 1 PhuongThuc, TrangThai FROM THANHTOAN WHERE MaHoaDon = hd.MaHoaDon ORDER BY ThoiGian DESC
+            ) tt
             WHERE kh.SoDienThoai = ?
             ORDER BY dh.NgayDat DESC
             """,

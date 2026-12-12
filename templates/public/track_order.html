@@ -35,6 +35,11 @@
                             <div class="col-sm-4 text-sm-end">
                                 <strong>Tổng tiền:</strong>
                                 <span class="text-danger fw-bold fs-6">{{ (o.TongThanhToan if o.TongThanhToan is not none else o.TamTinh)|vnd }}</span>
+                                {% if o.PhuongThuc %}
+                                    <div class="small"><span class="badge bg-{{ o.TrangThaiTT|badge }}">{{ o.PhuongThuc }} · {{ o.TrangThaiTT }}</span></div>
+                                {% else %}
+                                    <div class="small text-muted">Chưa thanh toán</div>
+                                {% endif %}
                             </div>
                         </div>
                         <div class="table-responsive">

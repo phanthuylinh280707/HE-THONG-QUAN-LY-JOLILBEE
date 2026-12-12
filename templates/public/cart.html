@@ -136,12 +136,47 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold"><i class="bi bi-credit-card text-danger"></i> Phương thức thanh toán</label>
+                        <div class="d-flex flex-column gap-2">
+                            {% for pm in payment_methods %}
+                            <label class="border rounded-3 p-2 d-flex align-items-start gap-2 bg-white" style="cursor:pointer">
+                                <input class="form-check-input mt-1" type="radio" name="phuong_thuc_tt" value="{{ pm.db_value }}" {% if loop.first %}checked{% endif %}>
+                                <span>
+                                    <span class="fw-semibold"><i class="bi {{ pm.icon }} text-danger"></i> {{ pm.label }}</span>
+                                    <div class="small text-muted">{{ pm.subtitle }}</div>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="cart-pay-bank d-none border rounded-3 p-3 bg-light mb-3 small">
+                        <div class="fw-bold text-danger mb-1"><i class="bi bi-bank2"></i> Chuyển khoản ngân hàng</div>
+                        <div><strong>{{ bank_info.bank_name }}</strong></div>
+                        <div>STK: <code class="text-danger fw-bold">{{ bank_info.account_number }}</code> — {{ bank_info.account_holder }}</div>
+                        <div class="text-muted mt-1">Sau khi bấm đặt hàng, mã QR &amp; nội dung chuyển khoản theo mã đơn sẽ hiện ra để xác nhận.</div>
+                    </div>
+
+                    <div class="cart-pay-card d-none border rounded-3 p-3 bg-light mb-3 small">
+                        <div class="fw-bold text-primary mb-2"><i class="bi bi-credit-card-2-front"></i> Thông tin thẻ ngân hàng (an toàn, chỉ nhập 4 số cuối)</div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <select name="card_brand" class="form-select form-select-sm">
+                                    {% for cb in card_brands %}<option value="{{ cb }}">{{ cb }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4"><input type="text" name="card_holder" class="form-control form-control-sm" placeholder="Tên chủ thẻ"></div>
+                            <div class="col-md-3"><input type="text" name="card_last4" class="form-control form-control-sm" maxlength="4" placeholder="4 số cuối"></div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label small fw-semibold">Ghi chú đơn hàng</label>
                         <textarea name="ghi_chu" class="form-control" rows="2" placeholder="Yêu cầu chung cho đơn hàng..."></textarea>
                     </div>
 
                     <button type="submit" class="btn btn-jb w-100 py-2 fs-6">
-                        <i class="bi bi-send-check"></i> Xác nhận đặt hàng
+                        <i class="bi bi-send-check"></i> Xác nhận đặt hàng &amp; Chọn thanh toán
                     </button>
                 </form>
             </div>

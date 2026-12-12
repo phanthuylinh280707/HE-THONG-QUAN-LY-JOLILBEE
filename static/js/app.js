@@ -1,7 +1,7 @@
-// Tiện ích giao diện cho giỏ hàng, POS và phiếu kho động
+// Tiện ích giao diện cho giỏ hàng, phương thức thanh toán, xem trước ảnh món ăn & phiếu kho động
 
 document.addEventListener("DOMContentLoaded", () => {
-    // Ẩn/hiện trường nhập theo loại phục vụ (Ăn tại quán / Mang đi / Giao hàng tận nơi)
+    // 1. Ẩn/hiện trường nhập theo loại phục vụ (Ăn tại quán / Mang đi / Giao hàng tận nơi)
     const serviceRadios = document.querySelectorAll('input[name="loai_phuc_vu"], select[name="loai_phuc_vu"]');
     const toggleServiceFields = () => {
         let selected = "";
@@ -27,7 +27,44 @@ document.addEventListener("DOMContentLoaded", () => {
         toggleServiceFields();
     }
 
-    // Thêm/xóa dòng động trong biểu mẫu (POS, Combo, Phiếu nhập, Phiếu xuất)
+    // 2. Ẩn/hiện thông tin bổ sung theo phương thức thanh toán trên trang giỏ hàng
+    const payRadios = document.querySelectorAll('input[name="phuong_thuc_tt"]');
+    const togglePaymentFields = () => {
+        let selected = "";
+        payRadios.forEach((el) => {
+            if (el.checked) selected = el.value;
+        });
+        document.querySelectorAll(".cart-pay-bank").forEach((el) => {
+            el.classList.toggle("d-none", selected !== "Quét mã QR");
+        });
+        document.querySelectorAll(".cart-pay-card").forEach((el) => {
+            el.classList.toggle("d-none", selected !== "Thẻ ngân hàng");
+        });
+    };
+    if (payRadios.length > 0) {
+        payRadios.forEach((el) => el.addEventListener("change", togglePaymentFields));
+        togglePaymentFields();
+    }
+
+    // 3. Xem trước ảnh món ăn / combo ngay khi chọn tệp ảnh trong trang Quản trị
+    document.addEventListener("change", (e) => {
+        const input = e.target;
+        if (input.tagName !== "INPUT" || input.type !== "file" || input.name !== "image_file") return;
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const row = input.closest("tr") || input.closest(".card-body");
+        const img = row ? row.querySelector("img") : null;
+        if (!img) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            if (ev.target && ev.target.result) {
+                img.src = ev.target.result;
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // 4. Thêm/xóa dòng động trong biểu mẫu (POS, Combo, Phiếu nhập, Phiếu xuất)
     document.querySelectorAll("[data-add-row]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const targetId = btn.getAttribute("data-add-row");

@@ -6,6 +6,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from config import (
     ORDER_STATUS_ALL,
+    PAYMENT_METHODS,
     ROLE_CASHIER,
     ROLE_DELIVERY,
     ROLE_KITCHEN,
@@ -13,9 +14,10 @@ from config import (
     ROLE_SERVER,
     SERVICE_TYPES,
 )
-from models import auth_model, customer_model, inventory_model, menu_model, order_model
+from models import auth_model, billing_model, customer_model, inventory_model, menu_model, order_model
 from utils.auth import current_user, role_required
 from utils.db import AppDBError
+from utils.payment import build_payment_reference
 
 order_bp = Blueprint("order", __name__)
 
@@ -96,6 +98,21 @@ def pos():
                 ghi_chu=ghi_chu,
                 delivery_info=delivery_info,
             )
+
+            pay_now_method = (request.form.get("pay_now_method") or "").strip()
+            if pay_now_method in PAYMENT_METHODS and user["TenChucVu"] in (ROLE_CASHIER, ROLE_MANAGER):
+                raw_ref = (request.form.get("pay_now_ref") or "").strip()
+                ref = build_payment_reference(pay_now_method, ma_don, user_ref=raw_ref)
+                ma_hd = billing_model.create_invoice_via_sp(
+                    ma_don_hang=ma_don,
+                    ma_nhan_vien_lap=int(user["MaNhanVien"]),
+                    phuong_thuc=pay_now_method,
+                    ma_km=None,
+                    ma_tham_chieu=ref,
+                )
+                flash(f"Đã tạo đơn #{ma_don} và thanh toán ngay ({pay_now_method}) — Hóa đơn #{ma_hd}.", "success")
+                return redirect(url_for("billing.invoice_print", invoice_id=ma_hd))
+
             flash(f"Đã tạo đơn hàng #{ma_don} thành công.", "success")
             return redirect(url_for("order.order_detail", order_id=ma_don))
         except AppDBError as exc:
@@ -117,6 +134,7 @@ def pos():
         products=products,
         combos=combos,
         service_types=SERVICE_TYPES,
+        payment_methods=PAYMENT_METHODS,
         next_takeaway=next_takeaway,
     )
 

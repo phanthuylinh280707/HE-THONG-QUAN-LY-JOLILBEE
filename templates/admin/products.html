@@ -71,7 +71,6 @@
                         <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.update_product', sp_id=sp.MaSP) }}" class="row g-1 align-items-center">
                             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="mo_ta" value="{{ sp.MoTa or '' }}">
-                            <input type="hidden" name="hinh_anh" value="{{ sp.HinhAnh or '' }}">
                             <div class="col-md-3"><input type="text" name="ten_sp" class="form-control form-control-sm fw-semibold" value="{{ sp.TenSP }}" required></div>
                             <div class="col-md-2">
                                 <select name="ma_loai_sp" class="form-select form-select-sm">
@@ -80,7 +79,10 @@
                             </div>
                             <div class="col-md-1"><input type="text" name="don_vi_tinh" class="form-control form-control-sm" value="{{ sp.DonViTinh }}" required></div>
                             <div class="col-md-2"><input type="number" name="don_gia" class="form-control form-control-sm text-end" value="{{ sp.DonGia }}" min="0" required></div>
-                            <div class="col-md-3"><input type="file" name="image_file" accept="image/*" class="form-control form-control-sm" title="Chọn ảnh mới cho món"></div>
+                            <div class="col-md-3">
+                                <input type="file" name="image_file" accept="image/*" class="form-control form-control-sm mb-1" title="Chọn ảnh mới từ máy tính">
+                                <input type="text" name="hinh_anh" class="form-control form-control-sm" value="{{ sp.HinhAnh or '' }}" placeholder="Hoặc dán link /images/sp01.jpg">
+                            </div>
                             <div class="col-md-1"><button class="btn btn-outline-primary btn-sm w-100" type="submit" title="Lưu thay đổi & ảnh"><i class="bi bi-save"></i></button></div>
                         </form>
                     </td>

@@ -27,6 +27,7 @@ from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE
 from utils.auth import hash_password, verify_password
 from utils.db import AppDBError, translate_sql_error
 from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
+from utils.payment import build_payment_reference, normalize_payment_method, validate_card_metadata
 from utils.uploads import ImageUploadError, resolve_image_url, save_uploaded_image
 
 
@@ -362,6 +363,73 @@ class JollibeeWebTests(unittest.TestCase):
                 conn_str = db_connect._build_connection_string()
                 self.assertIn("Trusted_Connection=yes;", conn_str)
                 self.assertNotIn("UID=", conn_str)
+
+    # --- 9. Phương thức thanh toán khi đặt hàng (Tiền mặt, Ngân hàng QR, Thẻ) ---
+
+    def test_payment_helpers_cash_bank_card(self) -> None:
+        self.assertEqual(normalize_payment_method("cash"), "Tiền mặt")
+        self.assertEqual(normalize_payment_method("bank"), "Quét mã QR")
+        self.assertEqual(normalize_payment_method("card"), "Thẻ ngân hàng")
+        self.assertIsNone(build_payment_reference("Tiền mặt", 16))
+        self.assertTrue(build_payment_reference("Quét mã QR", 16).startswith("BANK-"))
+        self.assertIn("-4589-DH16", build_payment_reference("Thẻ ngân hàng", 16, card_brand="Visa", card_last4="4589"))
+        self.assertIsNone(validate_card_metadata("NGUYEN VAN A", "4589"))
+        self.assertIsNotNone(validate_card_metadata("NGUYEN VAN A", "12"))
+
+    @patch("models.billing_model.create_invoice_via_sp", return_value=99)
+    @patch("models.auth_model.get_default_online_cashier_id", return_value=2)
+    @patch("models.order_model.get_order_detail")
+    @patch("models.order_model.create_order_via_sp", return_value=55)
+    @patch("models.order_model.get_channel_id_by_name", return_value=2)
+    @patch("models.order_model.next_takeaway_number", return_value=108)
+    def test_online_checkout_and_payment_confirm_flow(
+        self, _m_takeaway, _m_channel, mock_create_order, mock_order_detail, _m_cashier, mock_create_inv
+    ) -> None:
+        mock_order_detail.return_value = {
+            "MaDonHang": 55,
+            "NgayDat": datetime(2026, 12, 12, 16, 15),
+            "LoaiPhucVu": "Mang đi",
+            "SoBan": None,
+            "SoThuTuMangDi": 108,
+            "TrangThaiDon": "Chờ xác nhận",
+            "ChiTiet": [{"STT": 1, "TenMon": "Gà giòn", "SoLuong": 2, "DonGiaBan": 39000, "ThanhTien": 78000, "GhiChuMon": None}],
+            "TamTinh": 78000,
+            "GiaoHang": None,
+            "HoaDon": None,
+            "TenHang": None,
+            "TyLeUuDai": 0,
+        }
+
+        with self.client.session_transaction() as sess:
+            sess["cart"] = [{"Key": "sp:1:", "Kind": "product", "MaSP": 1, "MaCombo": None, "TenMon": "Gà giòn", "DonGia": 39000, "SoLuong": 2, "GhiChuMon": ""}]
+
+        # 1. Đặt hàng chọn chuyển khoản ngân hàng
+        res = self.client.post("/orders", data={"loai_phuc_vu": "Mang đi", "phuong_thuc_tt": "Quét mã QR"})
+        self.assertEqual(res.status_code, 302)
+        self.assertIn("/orders/55/pay", res.location)
+        mock_create_order.assert_called_once()
+
+        # 2. Xem trang thanh toán có STK ngân hàng & mã QR
+        pay_page = self.client.get("/orders/55/pay")
+        self.assertEqual(pay_page.status_code, 200)
+        html = pay_page.get_data(as_text=True)
+        self.assertIn("0161001560999", html)
+        self.assertIn("JOLLIBEE DH55", html)
+
+        # 3. Xác nhận thanh toán bằng thẻ -> gọi sp_LapHoaDon với 'Thẻ ngân hàng'
+        confirm = self.client.post(
+            "/orders/55/pay/confirm",
+            data={
+                "phuong_thuc_tt": "Thẻ ngân hàng",
+                "card_brand": "Visa",
+                "card_holder": "TRAN THI MAI",
+                "card_last4": "8899",
+            },
+        )
+        self.assertEqual(confirm.status_code, 302)
+        mock_create_inv.assert_called_once()
+        self.assertEqual(mock_create_inv.call_args.kwargs["phuong_thuc"], "Thẻ ngân hàng")
+        self.assertIn("8899", mock_create_inv.call_args.kwargs["ma_tham_chieu"])
 
 
 if __name__ == "__main__":
