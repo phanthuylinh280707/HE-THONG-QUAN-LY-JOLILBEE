@@ -94,9 +94,26 @@
         </div>
     </div>
 
-    <div class="mb-3">
-        <label class="form-label fw-semibold">Ghi chú đơn hàng</label>
-        <input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú chung (ví dụ: khách đợi tại quầy)">
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Ghi chú đơn hàng</label>
+            <input type="text" name="ghi_chu" class="form-control" placeholder="Ghi chú chung (ví dụ: khách đợi tại quầy)">
+        </div>
+        {% if current_user.TenChucVu in [ROLE_CASHIER, ROLE_MANAGER] %}
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Thanh toán ngay (tùy chọn)</label>
+            <select name="pay_now_method" class="form-select">
+                <option value="">-- Lập hóa đơn sau --</option>
+                {% for pm in payment_methods %}
+                    <option value="{{ pm }}">{{ pm }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label fw-semibold">Mã tham chiếu (QR/Thẻ/Ví)</label>
+            <input type="text" name="pay_now_ref" class="form-control" placeholder="Để trống nếu Tiền mặt">
+        </div>
+        {% endif %}
     </div>
 
     <div class="d-flex justify-content-end gap-2">

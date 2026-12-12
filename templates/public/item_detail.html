@@ -12,7 +12,7 @@
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="row g-0">
         <div class="col-md-5 bg-warning bg-opacity-10 d-flex align-items-center justify-content-center p-4">
-            <img src="{{ url_for('static', filename='images/food-placeholder.svg') }}" class="img-fluid rounded-3" alt="Hình món">
+            <img src="{{ item.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" class="img-fluid rounded-3" alt="{{ item.TenSP if kind == 'product' else item.TenCombo }}">
         </div>
         <div class="col-md-7">
             <div class="card-body p-4">

@@ -3,14 +3,15 @@
 {% block content %}
 <h2 class="fw-bold mb-3"><i class="bi bi-stars text-warning"></i> Quản lý Combo &amp; Chi tiết Combo</h2>
 
-<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+<form method="post" enctype="multipart/form-data" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <h5 class="fw-bold text-danger mb-3">Tạo Combo mới (COMBO + CT_COMBO)</h5>
     <div class="row g-2 mb-3">
-        <div class="col-md-5"><input type="text" name="ten_combo" class="form-control" placeholder="Tên combo *" required></div>
-        <div class="col-md-2"><input type="number" name="gia_combo" class="form-control" min="0" placeholder="Giá combo (đ) *" required></div>
-        <div class="col-md-3"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả ưu đãi"></div>
-        <div class="col-md-2"><input type="text" name="hinh_anh" class="form-control" placeholder="/images/cb07.jpg"></div>
+        <div class="col-md-4"><label class="form-label small">Tên combo *</label><input type="text" name="ten_combo" class="form-control" placeholder="Tên combo *" required></div>
+        <div class="col-md-2"><label class="form-label small">Giá combo (đ) *</label><input type="number" name="gia_combo" class="form-control" min="0" placeholder="Giá combo (đ) *" required></div>
+        <div class="col-md-3"><label class="form-label small">Tải ảnh combo (JPG/PNG/WebP)</label><input type="file" name="image_file" accept="image/*" class="form-control"></div>
+        <div class="col-md-3"><label class="form-label small">Hoặc dán link / đường dẫn ảnh</label><input type="text" name="hinh_anh" class="form-control" placeholder="/images/cb07.jpg"></div>
+        <div class="col-12"><input type="text" name="mo_ta" class="form-control" placeholder="Mô tả ưu đãi"></div>
     </div>
 
     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -40,14 +41,18 @@
                 <span class="badge bg-{{ cb.TrangThai|badge }}">{{ cb.TrangThai }}</span>
             </div>
             <div class="card-body">
-                <form method="post" action="{{ url_for('admin.update_combo', combo_id=cb.MaCombo) }}" class="row g-2 mb-3">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="hinh_anh" value="{{ cb.HinhAnh or '' }}">
-                    <div class="col-md-7"><input type="text" name="ten_combo" class="form-control form-control-sm" value="{{ cb.TenCombo }}" required></div>
-                    <div class="col-md-3"><input type="number" name="gia_combo" class="form-control form-control-sm" value="{{ cb.GiaCombo }}" min="0" required></div>
-                    <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100" type="submit">Lưu</button></div>
-                    <div class="col-12"><input type="text" name="mo_ta" class="form-control form-control-sm" value="{{ cb.MoTa or '' }}" placeholder="Mô tả"></div>
-                </form>
+                <div class="d-flex gap-3 mb-3 align-items-start">
+                    <img src="{{ cb.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" alt="{{ cb.TenCombo }}" class="rounded-3 border" style="width:76px;height:76px;object-fit:cover">
+                    <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.update_combo', combo_id=cb.MaCombo) }}" class="row g-2 flex-grow-1">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="hinh_anh" value="{{ cb.HinhAnh or '' }}">
+                        <div class="col-md-7"><input type="text" name="ten_combo" class="form-control form-control-sm" value="{{ cb.TenCombo }}" required></div>
+                        <div class="col-md-3"><input type="number" name="gia_combo" class="form-control form-control-sm" value="{{ cb.GiaCombo }}" min="0" required></div>
+                        <div class="col-md-2"><button class="btn btn-outline-primary btn-sm w-100" type="submit" title="Lưu"><i class="bi bi-save"></i></button></div>
+                        <div class="col-md-6"><input type="text" name="mo_ta" class="form-control form-control-sm" value="{{ cb.MoTa or '' }}" placeholder="Mô tả"></div>
+                        <div class="col-md-6"><input type="file" name="image_file" accept="image/*" class="form-control form-control-sm" title="Đổi ảnh combo"></div>
+                    </form>
+                </div>
                 <div class="small fw-semibold">Thành phần (Tổng lẻ: {{ cb.GiaLeTong|vnd }}):</div>
                 <ul class="small text-muted mb-3">
                     {% for ct in cb.ChiTiet %}<li>{{ ct.SoLuong }} × {{ ct.TenSP }}</li>{% endfor %}

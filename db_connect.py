@@ -12,9 +12,9 @@ from pathlib import Path
 import pyodbc
 from dotenv import load_dotenv
 
-# Nạp biến môi trường từ tệp .env nằm cùng thư mục dự án
+# Nạp biến môi trường từ tệp .env nằm cùng thư mục dự án (ưu tiên giá trị trong .env)
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)
 
 PREFERRED_DRIVERS = (
     "ODBC Driver 18 for SQL Server",
@@ -47,10 +47,7 @@ def _resolve_odbc_driver() -> str:
 
 
 def _build_connection_string() -> str:
-    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env.
-
-    Hỗ trợ cả SQL Server Authentication (DB_USER + DB_PASS) lẫn
-    Windows Authentication (DB_TRUSTED_CONNECTION=yes).
+    """Xây dựng chuỗi kết nối SQL Server từ các biến môi trường trong .env
     """
     host = os.getenv("DB_HOST", "").strip()
     port = os.getenv("DB_PORT", "").strip()
@@ -59,9 +56,10 @@ def _build_connection_string() -> str:
     password = os.getenv("DB_PASS", "")
     trusted = os.getenv("DB_TRUSTED_CONNECTION", "no").strip().lower() in ("yes", "true", "1")
     trust_cert = os.getenv("DB_TRUST_CERT", "yes").strip().lower()
+    trusted_conn = os.getenv("DB_TRUSTED_CONNECTION", "no").strip().lower() in ("yes", "true", "1")
 
     required: list[tuple[str, str]] = [("DB_HOST", host), ("DB_NAME", database)]
-    if not trusted:
+
         required.extend([("DB_USER", user), ("DB_PASS", password)])
 
     missing = [name for name, value in required if not value]
@@ -74,7 +72,6 @@ def _build_connection_string() -> str:
     server = f"{host},{port}" if port and "," not in host and "\\" not in host else host
     driver = _resolve_odbc_driver()
     trust_flag = "yes" if trust_cert in ("yes", "true", "1") else "no"
-    auth_part = "Trusted_Connection=yes;" if trusted else f"UID={user};PWD={password};"
 
     return (
         f"DRIVER={{{driver}}};"

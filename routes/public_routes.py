@@ -7,8 +7,20 @@ from typing import Any
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from config import FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
-from models import auth_model, customer_model, menu_model, order_model
+from models import auth_model, billing_model, customer_model, menu_model, order_model
+from utils.auth import current_user
 from utils.db import AppDBError
+from utils.payment import (
+    BANK_TRANSFER_INFO,
+    CARD_BRANDS,
+    CHECKOUT_PAYMENT_METHODS,
+    build_payment_note,
+    build_payment_reference,
+    build_transfer_content,
+    describe_payment_method,
+    normalize_payment_method,
+    validate_card_metadata,
+)
 
 public_bp = Blueprint("public", __name__)
 
@@ -120,6 +132,9 @@ def cart_view():
         total_qty=total_qty,
         total_amt=total_amt,
         service_types=SERVICE_TYPES,
+        payment_methods=CHECKOUT_PAYMENT_METHODS,
+        bank_info=BANK_TRANSFER_INFO,
+        card_brands=CARD_BRANDS,
     )
 
 
@@ -239,6 +254,16 @@ def create_online_order():
     ghi_chu = (request.form.get("ghi_chu") or "").strip()
     sdt_khach = (request.form.get("sdt_khach") or "").strip()
     ten_khach = (request.form.get("ten_khach") or "").strip()
+    phuong_thuc_tt = normalize_payment_method(request.form.get("phuong_thuc_tt"))
+    card_brand = (request.form.get("card_brand") or CARD_BRANDS[0]).strip()
+    card_holder = (request.form.get("card_holder") or "").strip()
+    card_last4 = (request.form.get("card_last4") or "").strip()
+
+    if phuong_thuc_tt == "Thẻ ngân hàng" and (card_holder or card_last4):
+        err_msg = validate_card_metadata(card_holder, card_last4)
+        if err_msg:
+            flash(err_msg, "danger")
+            return redirect(url_for("public.cart_view"))
 
     so_ban = int(so_ban_raw) if so_ban_raw.isdigit() else None
     so_thu_tu = None
@@ -285,6 +310,9 @@ def create_online_order():
 
         ma_kenh = order_model.get_channel_id_by_name("Website")
         ma_nv = auth_model.get_default_online_cashier_id()
+        card_note = f"{card_brand} ****{card_last4}" if phuong_thuc_tt == "Thẻ ngân hàng" and card_last4 else None
+        order_note = build_payment_note(phuong_thuc_tt, ghi_chu, extra=card_note)
+
         ma_don = order_model.create_order_via_sp(
             ma_khach_hang=ma_kh,
             ma_nhan_vien=ma_nv,
@@ -293,15 +321,120 @@ def create_online_order():
             items=cart,
             so_ban=so_ban,
             so_thu_tu_mang_di=so_thu_tu,
-            ghi_chu=ghi_chu,
+            ghi_chu=order_note,
             delivery_info=delivery_info,
         )
         _save_cart([])
-        flash(f"Đặt hàng thành công! Mã đơn của bạn là #{ma_don} (trạng thái: Chờ xác nhận).", "success")
-        return redirect(url_for("public.track_order", q=str(ma_don)))
+
+        recent = session.get("recent_orders")
+        if not isinstance(recent, dict):
+            recent = {}
+        recent[str(ma_don)] = {
+            "method": phuong_thuc_tt,
+            "card_brand": card_brand,
+            "card_holder": card_holder,
+            "card_last4": card_last4,
+        }
+        session["recent_orders"] = recent
+        session.modified = True
+
+        flash(f"Đặt hàng thành công! Mã đơn #{ma_don} — vui lòng hoàn tất bước thanh toán ({phuong_thuc_tt}).", "success")
+        return redirect(url_for("public.order_payment", order_id=ma_don))
     except AppDBError as exc:
         flash(exc.message, "danger")
         return redirect(url_for("public.cart_view"))
+
+
+@public_bp.route("/orders/<int:order_id>/pay")
+def order_payment(order_id: int):
+    """Màn hình hướng dẫn & xác nhận thanh toán cho đơn hàng vừa đặt online."""
+    recent = session.get("recent_orders") if isinstance(session.get("recent_orders"), dict) else {}
+    saved = recent.get(str(order_id))
+    if saved is None and not current_user():
+        flash("Bạn chỉ có thể thanh toán trực tuyến cho đơn hàng vừa đặt trong phiên hiện tại.", "warning")
+        return redirect(url_for("public.track_order", q=str(order_id)))
+
+    try:
+        order = order_model.get_order_detail(order_id)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("public.track_order"))
+
+    if not order:
+        flash(f"Không tìm thấy đơn hàng #{order_id}.", "warning")
+        return redirect(url_for("public.track_order"))
+
+    saved = saved or {}
+    selected_method = normalize_payment_method(saved.get("method"))
+    ty_le = float(order.get("TyLeUuDai") or 0)
+    member_discount = round(int(order["TamTinh"]) * ty_le / 100)
+    delivery_fee = int(order["GiaoHang"]["PhiGiaoHang"]) if order.get("GiaoHang") else 0
+    payable_total = int(order["TamTinh"]) - member_discount + delivery_fee
+
+    return render_template(
+        "public/payment_checkout.html",
+        order=order,
+        selected_method=selected_method,
+        method_meta=describe_payment_method(selected_method),
+        payment_methods=CHECKOUT_PAYMENT_METHODS,
+        bank_info=BANK_TRANSFER_INFO,
+        card_brands=CARD_BRANDS,
+        transfer_content=build_transfer_content(order_id),
+        saved_ref="",
+        saved_card_brand=saved.get("card_brand") or CARD_BRANDS[0],
+        saved_card_holder=saved.get("card_holder") or "",
+        saved_card_last4=saved.get("card_last4") or "",
+        member_discount=member_discount,
+        delivery_fee=delivery_fee,
+        payable_total=payable_total,
+    )
+
+
+@public_bp.route("/orders/<int:order_id>/pay/confirm", methods=["POST"])
+def confirm_order_payment(order_id: int):
+    """Xác nhận thanh toán (Tiền mặt / Ngân hàng QR / Thẻ / Ví điện tử) gọi sp_LapHoaDon."""
+    recent = session.get("recent_orders") if isinstance(session.get("recent_orders"), dict) else {}
+    if str(order_id) not in recent and not current_user():
+        flash("Phiên thanh toán cho đơn hàng này không hợp lệ hoặc đã hết hạn.", "danger")
+        return redirect(url_for("public.track_order", q=str(order_id)))
+
+    method = normalize_payment_method(request.form.get("phuong_thuc_tt"))
+    card_brand = (request.form.get("card_brand") or CARD_BRANDS[0]).strip()
+    card_holder = (request.form.get("card_holder") or "").strip()
+    card_last4 = (request.form.get("card_last4") or "").strip()
+    user_ref = (request.form.get("ma_tham_chieu") or request.form.get("ewallet_ref") or "").strip()
+
+    if method == "Thẻ ngân hàng":
+        err_msg = validate_card_metadata(card_holder, card_last4)
+        if err_msg:
+            flash(err_msg, "danger")
+            return redirect(url_for("public.order_payment", order_id=order_id))
+
+    try:
+        user = current_user()
+        ma_nv_lap = int(user["MaNhanVien"]) if user else auth_model.get_default_online_cashier_id()
+        ref = build_payment_reference(
+            db_method=method,
+            ma_don_hang=order_id,
+            user_ref=user_ref,
+            card_brand=card_brand,
+            card_last4=card_last4,
+        )
+        ma_hd = billing_model.create_invoice_via_sp(
+            ma_don_hang=order_id,
+            ma_nhan_vien_lap=ma_nv_lap,
+            phuong_thuc=method,
+            ma_km=None,
+            ma_tham_chieu=ref,
+        )
+        msg = f"Thanh toán ({method}) thành công! Hóa đơn #{ma_hd} đã được ghi nhận"
+        if ref:
+            msg += f" (Mã tham chiếu: {ref})"
+        flash(msg + ".", "success")
+        return redirect(url_for("public.track_order", q=str(order_id)))
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("public.order_payment", order_id=order_id))
 
 
 # --- Tra cứu đơn hàng công khai ---

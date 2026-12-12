@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from pathlib import Path
+
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
 from config import (
     FEEDBACK_CHANNELS,
@@ -17,6 +19,7 @@ from config import (
 from models import auth_model, customer_model, menu_model
 from utils.auth import current_user, hash_password, role_required
 from utils.db import AppDBError
+from utils.uploads import ImageUploadError, save_uploaded_image
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -39,11 +42,18 @@ def products():
             flash("Vui lòng nhập đầy đủ thông tin sản phẩm hợp lệ.", "danger")
         else:
             try:
+                uploaded = save_uploaded_image(
+                    request.files.get("image_file"),
+                    Path(current_app.config["UPLOAD_BASE_DIR"]),
+                    prefix="sp",
+                )
+                if uploaded:
+                    hinh_anh = uploaded
                 menu_model.create_product(ten_sp, int(ma_loai_raw), dvt, int(gia_raw), mo_ta, hinh_anh)
                 flash(f"Đã thêm sản phẩm '{ten_sp}'.", "success")
                 return redirect(url_for("admin.products"))
-            except AppDBError as exc:
-                flash(exc.message, "danger")
+            except (AppDBError, ImageUploadError) as exc:
+                flash(str(exc), "danger")
 
     try:
         categories = menu_model.list_categories()
@@ -83,10 +93,17 @@ def update_product(sp_id: int):
         flash("Thông tin cập nhật sản phẩm không hợp lệ.", "danger")
     else:
         try:
+            uploaded = save_uploaded_image(
+                request.files.get("image_file"),
+                Path(current_app.config["UPLOAD_BASE_DIR"]),
+                prefix=f"sp{sp_id}",
+            )
+            if uploaded:
+                hinh_anh = uploaded
             menu_model.update_product(sp_id, ten_sp, int(ma_loai_raw), dvt, int(gia_raw), mo_ta, hinh_anh)
-            flash("Đã cập nhật sản phẩm (đơn giá các hóa đơn lịch sử vẫn được bảo toàn).", "success")
-        except AppDBError as exc:
-            flash(exc.message, "danger")
+            flash("Đã cập nhật sản phẩm & hình ảnh (đơn giá các hóa đơn lịch sử vẫn được bảo toàn).", "success")
+        except (AppDBError, ImageUploadError) as exc:
+            flash(str(exc), "danger")
     return redirect(url_for("admin.products"))
 
 
@@ -128,11 +145,18 @@ def combos():
             flash("Vui lòng nhập tên combo, giá hợp lệ và ít nhất 1 sản phẩm cấu thành.", "danger")
         else:
             try:
+                uploaded = save_uploaded_image(
+                    request.files.get("image_file"),
+                    Path(current_app.config["UPLOAD_BASE_DIR"]),
+                    prefix="cb",
+                )
+                if uploaded:
+                    hinh_anh = uploaded
                 menu_model.create_combo(ten_cb, int(gia_raw), mo_ta, hinh_anh, items)
                 flash(f"Đã tạo combo '{ten_cb}'.", "success")
                 return redirect(url_for("admin.combos"))
-            except AppDBError as exc:
-                flash(exc.message, "danger")
+            except (AppDBError, ImageUploadError) as exc:
+                flash(str(exc), "danger")
 
     try:
         combo_list = menu_model.list_combos(only_active=False)
@@ -154,10 +178,17 @@ def update_combo(combo_id: int):
         flash("Thông tin cập nhật combo không hợp lệ.", "danger")
     else:
         try:
+            uploaded = save_uploaded_image(
+                request.files.get("image_file"),
+                Path(current_app.config["UPLOAD_BASE_DIR"]),
+                prefix=f"cb{combo_id}",
+            )
+            if uploaded:
+                hinh_anh = uploaded
             menu_model.update_combo(combo_id, ten_cb, int(gia_raw), mo_ta, hinh_anh)
-            flash("Đã cập nhật thông tin combo.", "success")
-        except AppDBError as exc:
-            flash(exc.message, "danger")
+            flash("Đã cập nhật thông tin & hình ảnh combo.", "success")
+        except (AppDBError, ImageUploadError) as exc:
+            flash(str(exc), "danger")
     return redirect(url_for("admin.combos"))
 
 
