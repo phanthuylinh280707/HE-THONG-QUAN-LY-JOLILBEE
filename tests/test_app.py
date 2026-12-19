@@ -433,6 +433,80 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(mock_create_inv.call_args.kwargs["phuong_thuc"], "Thẻ ngân hàng")
         self.assertIn("8899", mock_create_inv.call_args.kwargs["ma_tham_chieu"])
 
+    @patch("models.menu_model.update_product_image", return_value=1)
+    def test_quick_product_image_upload_banner_route(self, mock_update_img) -> None:
+        # Không phải Quản lý -> bị chặn 403
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        denied = self.client.post(
+            "/admin/products/quick-image",
+            data={"sp_id": "1", "hinh_anh": "/images/sp01.jpg", "next": "/"},
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        # Quản lý -> cập nhật ảnh thành công
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        ok_res = self.client.post(
+            "/admin/products/quick-image",
+            data={"sp_id": "1", "hinh_anh": "/images/sp01.jpg", "next": "/"},
+        )
+        self.assertEqual(ok_res.status_code, 302)
+        mock_update_img.assert_called_once_with(1, "/images/sp01.jpg")
+
+    @patch("models.menu_model.list_categories", return_value=[{"MaLoaiSP": 1, "TenLoaiSP": "Gà rán"}])
+    @patch(
+        "models.menu_model.list_products",
+        return_value=[
+            {"MaSP": 1, "TenSP": "Gà giòn vui vẻ (1 miếng)", "MaLoaiSP": 1, "DonGia": 39000, "HinhAnh": "/images/sp01.jpg", "TrangThai": "Đang bán"},
+            {"MaSP": 2, "TenSP": "Gà sốt cay (1 miếng)", "MaLoaiSP": 1, "DonGia": 42000, "HinhAnh": "/images/sp02.jpg", "TrangThai": "Đang bán"},
+            {"MaSP": 13, "TenSP": "Pepsi (vừa)", "MaLoaiSP": 6, "DonGia": 19000, "HinhAnh": "/images/sp13.jpg", "TrangThai": "Đang bán"},
+            {"MaSP": 15, "TenSP": "Trà đào", "MaLoaiSP": 6, "DonGia": 29000, "HinhAnh": "/images/sp15.jpg", "TrangThai": "Đang bán"},
+        ],
+    )
+    @patch(
+        "models.menu_model.get_combo",
+        return_value={
+            "MaCombo": 1,
+            "TenCombo": "Combo Gà 2 miếng + Nước",
+            "GiaCombo": 89000,
+            "GiaLeTong": 97000,
+            "MoTa": "Combo ưu đãi",
+            "HinhAnh": "/images/cb01.jpg",
+            "TrangThai": "Đang bán",
+            "ChiTiet": [
+                {"MaSP": 1, "SoLuong": 2, "TenSP": "Gà giòn vui vẻ (1 miếng)", "DonGia": 39000, "DonViTinh": "miếng", "MaLoaiSP": 1, "TenLoaiSP": "Gà rán", "HinhAnh": "/images/sp01.jpg"},
+                {"MaSP": 13, "SoLuong": 1, "TenSP": "Pepsi (vừa)", "DonGia": 19000, "DonViTinh": "ly", "MaLoaiSP": 6, "TenLoaiSP": "Đồ uống", "HinhAnh": "/images/sp13.jpg"},
+            ],
+        },
+    )
+    def test_combo_customizer_detail_and_cart_options(self, *_mocks) -> None:
+        res = self.client.get("/menu/combo/1")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("CHỌN GÀ", html)
+        self.assertIn("CHỌN NƯỚC", html)
+        self.assertIn("Gà sốt cay (1 miếng)", html)
+        self.assertIn("Trà đào", html)
+
+        add_res = self.client.post(
+            "/cart/add",
+            data={
+                "kind": "combo",
+                "item_id": "1",
+                "so_luong": "1",
+                "combo_opt_g1": "Chọn gà (2 phần): Gà sốt cay (1 miếng)",
+                "combo_opt_g2": "Chọn nước: Trà đào",
+                "ghi_chu": "Ít đá",
+            },
+        )
+        self.assertEqual(add_res.status_code, 302)
+        with self.client.session_transaction() as sess:
+            cart = sess.get("cart") or []
+            self.assertEqual(len(cart), 1)
+            self.assertEqual(cart[0]["MaCombo"], 1)
+            self.assertIn("Gà sốt cay (1 miếng)", cart[0]["GhiChuMon"])
+            self.assertIn("Trà đào", cart[0]["GhiChuMon"])
+            self.assertIn("Ít đá", cart[0]["GhiChuMon"])
+
 
 if __name__ == "__main__":
     unittest.main()

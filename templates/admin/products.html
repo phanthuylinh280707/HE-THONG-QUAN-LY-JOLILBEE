@@ -1,9 +1,76 @@
 {% extends "base.html" %}
 {% block title %}Quản lý Sản phẩm &amp; Loại món — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<h2 class="fw-bold mb-3"><i class="bi bi-box2-heart text-danger"></i> Quản lý Loại sản phẩm &amp; Sản phẩm</h2>
+<div class="food-image-banner mb-4">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-8">
+            <span class="badge bg-warning text-dark mb-2 px-3 py-1 fw-bold">
+                <i class="bi bi-images"></i> THƯ VIỆN HÌNH ẢNH THỰC ĐƠN
+            </span>
+            <h2 class="fw-bold mb-1">Quản lý Món ăn &amp; Cập nhật Hình ảnh</h2>
+            <p class="mb-0 opacity-90 small">
+                Tải ảnh trực tiếp từ máy tính (JPG, PNG, WebP, GIF) hoặc dán đường dẫn ảnh cho từng món ăn. Xem trước ảnh ngay lập tức mà không ảnh hưởng đơn giá hóa đơn lịch sử.
+            </p>
+        </div>
+        <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+            <button type="button" class="btn btn-jb-yellow btn-lg shadow-sm" data-bs-toggle="modal" data-bs-target="#quickFoodImageModal">
+                <i class="bi bi-camera-fill"></i> Thêm hình ảnh món ăn
+            </button>
+            <a href="#addProductForm" class="btn btn-outline-light btn-lg">
+                <i class="bi bi-plus-circle"></i> Thêm món mới
+            </a>
+        </div>
+    </div>
+</div>
+
 <div class="alert alert-light border small mb-4">
     <i class="bi bi-shield-check text-success"></i> Nguyên tắc bảo toàn dữ liệu lịch sử: <strong>Không xóa vật lý</strong> sản phẩm đã phát sinh giao dịch; chỉ chuyển trạng thái giữa <code>Đang bán</code> và <code>Ngừng bán</code>. Thay đổi giá mới không làm sai lệch đơn giá hóa đơn cũ.
+</div>
+
+<!-- Modal thêm / cập nhật nhanh hình ảnh món ăn -->
+<div class="modal fade" id="quickFoodImageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-danger text-white rounded-top-4">
+                <h5 class="modal-title fw-bold"><i class="bi bi-camera-fill text-warning"></i> Thêm / Đổi hình ảnh món ăn</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" enctype="multipart/form-data" action="{{ url_for('admin.quick_update_product_image') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ url_for('admin.products') }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Chọn món ăn *</label>
+                        <select name="sp_id" class="form-select" data-image-select required>
+                            {% for sp in products %}
+                                <option value="{{ sp.MaSP }}" data-img="{{ sp.HinhAnh|img_url }}">#{{ sp.MaSP }} — {{ sp.TenSP }} ({{ sp.DonGia|vnd }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3 text-center">
+                        <img id="quickFoodImagePreview"
+                             src="{{ (products[0].HinhAnh|img_url) if products else url_for('static', filename='images/food-placeholder.svg') }}"
+                             onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';"
+                             alt="Xem trước ảnh món ăn"
+                             class="rounded-3 border shadow-sm"
+                             style="width:100%;max-height:200px;object-fit:cover;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Tải ảnh từ máy tính (JPG, PNG, WebP, GIF)</label>
+                        <input type="file" name="image_file" accept="image/*" class="form-control" data-image-preview="#quickFoodImagePreview">
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label fw-semibold small">Hoặc dán link / đường dẫn ảnh</label>
+                        <input type="text" name="hinh_anh" class="form-control" placeholder="https://... hoặc /images/sp01.jpg" data-image-url-preview="#quickFoodImagePreview">
+                    </div>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-jb"><i class="bi bi-cloud-upload"></i> Lưu hình ảnh</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <div class="row g-4 mb-4">
@@ -28,7 +95,7 @@
     </div>
 
     <!-- Thêm sản phẩm -->
-    <div class="col-lg-8">
+    <div class="col-lg-8" id="addProductForm">
         <div class="card border-0 shadow-sm rounded-4 h-100">
             <div class="card-header bg-danger text-white fw-bold">Thêm sản phẩm mới (SANPHAM)</div>
             <div class="card-body">

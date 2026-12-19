@@ -118,6 +118,44 @@ def toggle_product(sp_id: int):
     return redirect(url_for("admin.products"))
 
 
+@admin_bp.route("/products/quick-image", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def quick_update_product_image():
+    """Cập nhật nhanh hình ảnh món ăn từ banner (tải tệp ảnh hoặc dán đường dẫn)."""
+    sp_id_raw = (request.form.get("sp_id") or "").strip()
+    hinh_anh = (request.form.get("hinh_anh") or "").strip()
+    next_url = (request.form.get("next") or "").strip()
+    if not next_url.startswith("/") or next_url.startswith("//"):
+        next_url = url_for("admin.products")
+
+    if not sp_id_raw.isdigit():
+        flash("Vui lòng chọn món ăn cần cập nhật hình ảnh.", "danger")
+        return redirect(next_url)
+
+    sp_id = int(sp_id_raw)
+    try:
+        uploaded = save_uploaded_image(
+            request.files.get("image_file"),
+            Path(current_app.config["UPLOAD_BASE_DIR"]),
+            prefix=f"sp{sp_id}",
+        )
+        if uploaded:
+            hinh_anh = uploaded
+        if not hinh_anh:
+            flash("Vui lòng chọn tệp ảnh từ máy tính hoặc nhập đường dẫn ảnh.", "danger")
+            return redirect(next_url)
+
+        updated = menu_model.update_product_image(sp_id, hinh_anh)
+        if updated == 0:
+            flash("Không tìm thấy món ăn để cập nhật hình ảnh.", "warning")
+        else:
+            flash(f"Đã cập nhật hình ảnh cho món #{sp_id} thành công.", "success")
+    except (AppDBError, ImageUploadError) as exc:
+        flash(str(exc), "danger")
+
+    return redirect(next_url)
+
+
 # --- 19. Quản lý Combo ---
 
 

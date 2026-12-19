@@ -46,14 +46,24 @@ document.addEventListener("DOMContentLoaded", () => {
         togglePaymentFields();
     }
 
-    // 3. Xem trước ảnh món ăn / combo ngay khi chọn tệp ảnh trong trang Quản trị
+    // 3. Xem trước ảnh món ăn / combo ngay khi chọn tệp ảnh hoặc đổi món trong modal
     document.addEventListener("change", (e) => {
         const input = e.target;
+        if (input.tagName === "SELECT" && input.hasAttribute("data-image-select")) {
+            const opt = input.options[input.selectedIndex];
+            const modal = input.closest(".modal");
+            const img = modal ? modal.querySelector("#quickFoodImagePreview") : null;
+            if (img && opt && opt.dataset.img) {
+                img.src = opt.dataset.img;
+            }
+            return;
+        }
         if (input.tagName !== "INPUT" || input.type !== "file" || input.name !== "image_file") return;
         const file = input.files && input.files[0];
         if (!file) return;
-        const row = input.closest("tr") || input.closest(".card-body");
-        const img = row ? row.querySelector("img") : null;
+        const targetSel = input.getAttribute("data-image-preview");
+        const row = input.closest("tr") || input.closest(".card-body") || input.closest(".modal-body");
+        const img = targetSel ? document.querySelector(targetSel) : (row ? row.querySelector("img") : null);
         if (!img) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -62,6 +72,17 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         };
         reader.readAsDataURL(file);
+    });
+
+    document.addEventListener("input", (e) => {
+        const input = e.target;
+        if (input.tagName !== "INPUT" || !input.hasAttribute("data-image-url-preview")) return;
+        const val = input.value.trim();
+        if (!val) return;
+        const img = document.querySelector(input.getAttribute("data-image-url-preview"));
+        if (img && (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("/"))) {
+            img.src = val;
+        }
     });
 
     // 4. Thêm/xóa dòng động trong biểu mẫu (POS, Combo, Phiếu nhập, Phiếu xuất)
@@ -85,6 +106,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     document.addEventListener("click", (e) => {
+        const thumbBtn = e.target.closest("[data-combo-thumb]");
+        if (thumbBtn) {
+            const mainImg = document.getElementById("comboMainImage");
+            if (mainImg) {
+                mainImg.src = thumbBtn.getAttribute("data-combo-thumb");
+            }
+            document.querySelectorAll("[data-combo-thumb]").forEach((b) => b.classList.remove("active"));
+            thumbBtn.classList.add("active");
+            return;
+        }
         const rm = e.target.closest("[data-remove-row]");
         if (!rm) return;
         const row = rm.closest(".dynamic-row");
