@@ -136,7 +136,9 @@ def get_revenue_by_payment_method(
                COUNT(*) AS SoGiaoDich,
                SUM(tt.SoTien) AS TongTien,
                SUM(CASE WHEN tt.TrangThai = N'Thành công' THEN tt.SoTien ELSE 0 END) AS DaThuThanhCong,
-               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS ChoDoiSoat
+               SUM(CASE WHEN tt.TrangThai = N'Thành công' THEN tt.SoTien ELSE 0 END) AS TienThanhCong,
+               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS ChoDoiSoat,
+               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS TienChoDoiSoat
         FROM THANHTOAN tt
         JOIN HOADON hd  ON hd.MaHoaDon = tt.MaHoaDon
         JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
@@ -222,25 +224,6 @@ def get_top_selling_combos(tu_ngay: str, den_ngay: str, limit: int = 5) -> list[
         ORDER BY TongSoLuong DESC, DoanhThu DESC
         """,
         (limit, tu_ngay, den_ngay),
-    )
-
-
-def get_revenue_by_payment_method(tu_ngay: str, den_ngay: str) -> list[dict[str, Any]]:
-    return query_all(
-        """
-        SELECT tt.PhuongThuc,
-               COUNT(*) AS SoGiaoDich,
-               SUM(CASE WHEN tt.TrangThai = N'Thành công' THEN tt.SoTien ELSE 0 END) AS TienThanhCong,
-               SUM(CASE WHEN tt.TrangThai = N'Chờ đối soát' THEN tt.SoTien ELSE 0 END) AS TienChoDoiSoat,
-               SUM(tt.SoTien) AS TongTien
-        FROM THANHTOAN tt
-        JOIN HOADON hd ON hd.MaHoaDon = tt.MaHoaDon
-        WHERE tt.TrangThai <> N'Hoàn tiền'
-          AND hd.NgayLap >= ? AND hd.NgayLap < DATEADD(DAY, 1, CAST(? AS DATE))
-        GROUP BY tt.PhuongThuc
-        ORDER BY TongTien DESC
-        """,
-        (tu_ngay, den_ngay),
     )
 
 
