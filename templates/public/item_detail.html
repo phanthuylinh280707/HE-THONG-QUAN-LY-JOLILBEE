@@ -1,6 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Chi tiết món — {{ STORE_NAME }}{% endblock %}
+{% block title %}{{ item.TenSP if kind == 'product' else item.TenCombo }} — {{ STORE_NAME }}{% endblock %}
 {% block content %}
+
+{% if kind == 'combo' and categories %}
+<!-- Thanh danh mục kiểu Jollibee phía trên -->
+<div class="jb-cat-strip d-flex gap-3 overflow-auto pb-2 mb-4">
+    <a href="{{ url_for('public.menu', tab='combos') }}" class="jb-cat-pill active text-decoration-none">
+        <span class="jb-cat-icon"><i class="bi bi-stars"></i></span>
+        <span>COMBO BÁN CHẠY</span>
+    </a>
+    {% for cat in categories %}
+    <a href="{{ url_for('public.menu', category=cat.MaLoaiSP) }}" class="jb-cat-pill text-decoration-none">
+        <span class="jb-cat-icon"><i class="bi bi-egg-fried"></i></span>
+        <span>{{ cat.TenLoaiSP|upper }}</span>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
 <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{{ url_for('public.home') }}">Trang chủ</a></li>
@@ -8,46 +24,157 @@
         <li class="breadcrumb-item active">{{ item.TenSP if kind == 'product' else item.TenCombo }}</li>
     </ol>
 </nav>
+{% endif %}
 
+{% if kind == 'combo' %}
+<!-- Giao diện tùy chọn phần ăn Combo chuẩn phong cách Jollibee -->
+<div class="card border-0 shadow rounded-4 overflow-hidden bg-white position-relative">
+    <a href="{{ url_for('public.menu', tab='combos') }}" class="jb-close-btn" title="Quay lại danh sách combo" aria-label="Đóng">
+        <i class="bi bi-x-lg"></i>
+    </a>
+
+    <div class="row g-0">
+        <!-- Cột trái: Ảnh lớn + thumbnail các phần trong combo -->
+        <div class="col-lg-5 p-4 p-md-5 d-flex flex-column align-items-center justify-content-center border-end bg-light bg-opacity-50">
+            <div class="jb-combo-hero-img mb-3">
+                <img id="comboMainImage"
+                     src="{{ item.HinhAnh|img_url }}"
+                     onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';"
+                     alt="{{ item.TenCombo }}"
+                     class="img-fluid rounded-4 shadow-sm">
+            </div>
+
+            <!-- Dải ảnh thu nhỏ các món thành phần (bấm để xem trước) -->
+            <div class="d-flex flex-wrap justify-content-center gap-2 mb-3">
+                <button type="button" class="jb-thumb-btn active" data-combo-thumb="{{ item.HinhAnh|img_url }}" title="{{ item.TenCombo }}">
+                    <img src="{{ item.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" alt="{{ item.TenCombo }}">
+                </button>
+                {% for ct in item.ChiTiet %}
+                <button type="button" class="jb-thumb-btn" data-combo-thumb="{{ ct.HinhAnh|img_url }}" title="{{ ct.TenSP }}">
+                    <img src="{{ ct.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" alt="{{ ct.TenSP }}">
+                </button>
+                {% endfor %}
+            </div>
+
+            <h3 class="fw-bold text-uppercase text-center mb-2">{{ item.TenCombo }}</h3>
+            <div class="d-flex align-items-baseline justify-content-center gap-2 mb-2">
+                <span class="fs-3 fw-bold text-danger">{{ item.GiaCombo|vnd }}</span>
+                {% if item.GiaLeTong > item.GiaCombo %}
+                    <span class="text-muted text-decoration-line-through">{{ item.GiaLeTong|vnd }}</span>
+                    <span class="badge bg-success">Tiết kiệm {{ (item.GiaLeTong - item.GiaCombo)|vnd }}</span>
+                {% endif %}
+            </div>
+            <p class="small text-muted text-center mb-0">
+                {% for ct in item.ChiTiet %}{{ ct.SoLuong }} {{ ct.TenSP }}{% if not loop.last %} + {% endif %}{% endfor %}
+            </p>
+        </div>
+
+        <!-- Cột phải: Các hộp Accordion vàng CHỌN GÀ / CHỌN KHOAI / CHỌN NƯỚC... -->
+        <div class="col-lg-7 p-4 p-md-5">
+            <div class="text-muted small mb-3 pe-5">
+                {% for ct in item.ChiTiet %}{{ ct.SoLuong }} {{ ct.TenSP }}{% if not loop.last %} + {% endif %}{% endfor %}
+            </div>
+
+            <form method="post" action="{{ url_for('public.cart_add') }}" id="comboCustomizerForm">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="kind" value="combo">
+                <input type="hidden" name="item_id" value="{{ item.MaCombo }}">
+
+                {% if option_groups %}
+                <div class="accordion jb-combo-accordion mb-4" id="comboOptionsAccordion">
+                    {% for grp in option_groups %}
+                    <div class="accordion-item border-0 mb-3 rounded-3 overflow-hidden shadow-sm">
+                        <h2 class="accordion-header" id="heading-{{ grp.Key }}">
+                            <button class="accordion-button jb-acc-btn {% if not loop.first %}collapsed{% endif %}"
+                                    type="button"
+                                    data-bs-toggle="collapse"
+                                    data-bs-target="#collapse-{{ grp.Key }}"
+                                    aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                                    aria-controls="collapse-{{ grp.Key }}">
+                                <span>{{ grp.Title }}</span>
+                            </button>
+                        </h2>
+                        <div id="collapse-{{ grp.Key }}"
+                             class="accordion-collapse collapse {% if loop.first %}show{% endif %}"
+                             aria-labelledby="heading-{{ grp.Key }}">
+                            <div class="accordion-body jb-acc-body p-2">
+                                {% for opt in grp.Options %}
+                                <label class="jb-option-row d-flex align-items-center justify-content-between gap-2 p-2 rounded-3">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <img src="{{ opt.HinhAnh|img_url }}"
+                                             onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';"
+                                             alt="{{ opt.TenSP }}"
+                                             class="jb-option-thumb rounded-2 border bg-white">
+                                        <div>
+                                            <div class="fw-semibold text-dark">{{ opt.TenSP }}</div>
+                                            {% if opt.IsDefault %}
+                                                <small class="text-muted">Mặc định trong combo</small>
+                                            {% elif opt.PriceDiff > 0 %}
+                                                <small class="text-danger fw-semibold">Đổi nâng cấp (chênh lẻ +{{ opt.PriceDiff|vnd }} · giữ giá combo)</small>
+                                            {% else %}
+                                                <small class="text-success">Đổi miễn phí trong combo</small>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    <input class="form-check-input jb-radio-red flex-shrink-0"
+                                           type="radio"
+                                           name="combo_opt_{{ grp.Key }}"
+                                           value="{{ grp.Label }}: {{ opt.TenSP }}"
+                                           {% if opt.IsDefault %}checked{% endif %}
+                                           required>
+                                </label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- Số lượng, ghi chú & nút đặt hàng -->
+                <div class="row g-2 mb-3">
+                    <div class="col-4 col-sm-3">
+                        <label class="form-label small fw-semibold">Số lượng</label>
+                        <input type="number" name="so_luong" class="form-control" value="1" min="1" max="50" required>
+                    </div>
+                    <div class="col-8 col-sm-9">
+                        <label class="form-label small fw-semibold">Ghi chú thêm (tùy chọn)</label>
+                        <input type="text" name="ghi_chu" class="form-control" placeholder="Ví dụ: ít đá, không cay, thêm tương cà...">
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center pt-2 border-top">
+                    <button type="submit" class="btn btn-jb btn-lg px-4 flex-grow-1">
+                        <i class="bi bi-cart-plus-fill"></i> Thêm vào giỏ hàng — {{ item.GiaCombo|vnd }}
+                    </button>
+                    <a href="{{ url_for('public.menu', tab='combos') }}" class="btn btn-outline-secondary btn-lg">
+                        Quay lại
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<!-- Chi tiết sản phẩm lẻ -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="row g-0">
         <div class="col-md-5 bg-warning bg-opacity-10 d-flex align-items-center justify-content-center p-4">
-            <img src="{{ item.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" class="img-fluid rounded-3" alt="{{ item.TenSP if kind == 'product' else item.TenCombo }}">
+            <img src="{{ item.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" class="img-fluid rounded-3" alt="{{ item.TenSP }}">
         </div>
         <div class="col-md-7">
             <div class="card-body p-4">
-                {% if kind == 'product' %}
-                    <span class="badge bg-danger mb-2">{{ item.TenLoaiSP }}</span>
-                    <h2 class="fw-bold">{{ item.TenSP }}</h2>
-                    <div class="text-muted mb-2">Đơn vị tính: {{ item.DonViTinh }}</div>
-                    <div class="fs-3 fw-bold text-danger mb-3">{{ item.DonGia|vnd }}</div>
-                    <p class="text-muted">{{ item.MoTa or 'Món ăn tươi nóng phục vụ tại chi nhánh Jollibee 156 Nguyễn Huệ, Huế.' }}</p>
-                {% else %}
-                    <span class="badge bg-warning text-dark mb-2">Combo ưu đãi</span>
-                    <h2 class="fw-bold">{{ item.TenCombo }}</h2>
-                    <div class="d-flex align-items-baseline gap-3 mb-3">
-                        <span class="fs-3 fw-bold text-danger">{{ item.GiaCombo|vnd }}</span>
-                        {% if item.GiaLeTong > item.GiaCombo %}
-                            <span class="text-muted text-decoration-line-through">{{ item.GiaLeTong|vnd }}</span>
-                            <span class="badge bg-success">Tiết kiệm {{ (item.GiaLeTong - item.GiaCombo)|vnd }}</span>
-                        {% endif %}
-                    </div>
-                    <p class="text-muted">{{ item.MoTa }}</p>
-                    <h6 class="fw-bold">Thành phần trong combo:</h6>
-                    <ul class="list-group list-group-flush mb-3">
-                        {% for ct in item.ChiTiet %}
-                        <li class="list-group-item px-0 d-flex justify-content-between">
-                            <span>{{ ct.SoLuong }} × {{ ct.TenSP }} ({{ ct.DonViTinh }})</span>
-                            <span class="text-muted small">Giá lẻ: {{ ct.DonGia|vnd }}</span>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
+                <span class="badge bg-danger mb-2">{{ item.TenLoaiSP }}</span>
+                <h2 class="fw-bold">{{ item.TenSP }}</h2>
+                <div class="text-muted mb-2">Đơn vị tính: {{ item.DonViTinh }}</div>
+                <div class="fs-3 fw-bold text-danger mb-3">{{ item.DonGia|vnd }}</div>
+                <p class="text-muted">{{ item.MoTa or 'Món ăn tươi nóng phục vụ tại chi nhánh Jollibee 156 Nguyễn Huệ, Huế.' }}</p>
 
                 <form method="post" action="{{ url_for('public.cart_add') }}" class="border-top pt-3 mt-3">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="kind" value="{{ kind }}">
-                    <input type="hidden" name="item_id" value="{{ item.MaSP if kind == 'product' else item.MaCombo }}">
+                    <input type="hidden" name="kind" value="product">
+                    <input type="hidden" name="item_id" value="{{ item.MaSP }}">
                     <div class="row g-2">
                         <div class="col-4 col-sm-3">
                             <label class="form-label small fw-semibold">Số lượng</label>
@@ -67,4 +194,5 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}

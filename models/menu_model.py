@@ -109,6 +109,14 @@ def toggle_product_status(sp_id: int) -> None:
     )
 
 
+def update_product_image(sp_id: int, hinh_anh: str) -> int:
+    """Cập nhật nhanh đường dẫn hình ảnh của sản phẩm mà không thay đổi đơn giá hay thông tin khác."""
+    return execute_write(
+        "UPDATE SANPHAM SET HinhAnh = ? WHERE MaSP = ?",
+        (hinh_anh.strip(), sp_id),
+    )
+
+
 def list_combos(search: str | None = None, only_active: bool = True) -> list[dict[str, Any]]:
     where = []
     params: list[Any] = []
@@ -159,16 +167,88 @@ def get_combo(combo_id: int) -> dict[str, Any] | None:
         return None
     cb["ChiTiet"] = query_all(
         """
-        SELECT ct.MaSP, ct.SoLuong, sp.TenSP, sp.DonGia, sp.DonViTinh, sp.TrangThai
+        SELECT ct.MaSP, ct.SoLuong, sp.TenSP, sp.DonGia, sp.DonViTinh,
+               sp.TrangThai, sp.MaLoaiSP, sp.HinhAnh, l.TenLoaiSP
         FROM CT_COMBO ct
         JOIN SANPHAM sp ON sp.MaSP = ct.MaSP
+        JOIN LOAISP l   ON l.MaLoaiSP = sp.MaLoaiSP
         WHERE ct.MaCombo = ?
-        ORDER BY sp.TenSP
+        ORDER BY sp.MaLoaiSP, sp.MaSP
         """,
         (combo_id,),
     )
     cb["GiaLeTong"] = sum(int(i["DonGia"]) * int(i["SoLuong"]) for i in cb["ChiTiet"])
     return cb
+
+
+_COMBO_GROUP_TITLES: dict[str, str] = {
+    "Gà rán": "CHỌN GÀ",
+    "Mì Ý": "CHỌN MÌ Ý",
+    "Cơm": "CHỌN CƠM",
+    "Hamburger": "CHỌN BURGER",
+    "Khoai tây chiên": "CHỌN KHOAI",
+    "Đồ uống": "CHỌN NƯỚC",
+    "Kem": "CHỌN TRÁNG MIỆNG",
+}
+
+
+def build_combo_option_groups(combo: dict[str, Any]) -> list[dict[str, Any]]:
+    """Tạo các nhóm tùy chọn (CHỌN GÀ, CHỌN KHOAI, CHỌN NƯỚC...) từ CT_COMBO và SANPHAM đang bán."""
+    chi_tiet = combo.get("ChiTiet") or []
+    if not chi_tiet:
+        return []
+
+    active_products = list_products(only_active=True)
+    by_category: dict[int, list[dict[str, Any]]] = {}
+    for sp in active_products:
+        by_category.setdefault(int(sp["MaLoaiSP"]), []).append(sp)
+
+    groups: list[dict[str, Any]] = []
+    for idx, ct in enumerate(chi_tiet, start=1):
+        ma_loai = int(ct.get("MaLoaiSP") or 0)
+        ten_loai = str(ct.get("TenLoaiSP") or "Món ăn")
+        qty = int(ct.get("SoLuong") or 1)
+        default_sp_id = int(ct["MaSP"])
+        default_price = int(ct.get("DonGia") or 0)
+
+        title = _COMBO_GROUP_TITLES.get(ten_loai, f"CHỌN {ten_loai.upper()}")
+        if qty > 1:
+            title = f"{title} ({qty} PHẦN)"
+
+        candidates = list(by_category.get(ma_loai, []))
+        # Bảo đảm món mặc định của combo luôn xuất hiện đầu tiên trong nhóm
+        if not any(int(c["MaSP"]) == default_sp_id for c in candidates):
+            candidates.insert(0, ct)
+        else:
+            candidates.sort(key=lambda c: (0 if int(c["MaSP"]) == default_sp_id else 1, int(c["DonGia"])))
+
+        options = []
+        for cand in candidates:
+            is_default = int(cand["MaSP"]) == default_sp_id
+            diff = max(0, int(cand["DonGia"]) - default_price)
+            options.append(
+                {
+                    "MaSP": int(cand["MaSP"]),
+                    "TenSP": cand["TenSP"],
+                    "HinhAnh": cand.get("HinhAnh"),
+                    "DonGia": int(cand["DonGia"]),
+                    "IsDefault": is_default,
+                    "PriceDiff": diff,
+                }
+            )
+
+        groups.append(
+            {
+                "Key": f"g{idx}",
+                "Title": title,
+                "Label": title.capitalize(),
+                "Quantity": qty,
+                "DefaultMaSP": default_sp_id,
+                "DefaultTenSP": ct["TenSP"],
+                "Options": options,
+            }
+        )
+    return groups
 
 
 def create_combo(

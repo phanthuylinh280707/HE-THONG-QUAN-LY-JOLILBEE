@@ -48,16 +48,18 @@ def _cart_totals(cart: list[dict[str, Any]]) -> tuple[int, int]:
 def home():
     try:
         categories = menu_model.list_categories()
-        products = menu_model.list_products(only_active=True)[:8]
+        all_active_products = menu_model.list_products(only_active=True)
+        products = all_active_products[:8]
         combos = menu_model.list_combos(only_active=True)[:6]
         promotions = menu_model.list_promotions(only_active=True)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        categories, products, combos, promotions = [], [], [], []
+        categories, all_active_products, products, combos, promotions = [], [], [], [], []
     return render_template(
         "public/home.html",
         categories=categories,
         products=products,
+        all_products=all_active_products,
         combos=combos,
         promotions=promotions,
     )
@@ -110,13 +112,21 @@ def product_detail(sp_id: int):
 def combo_detail(combo_id: int):
     try:
         item = menu_model.get_combo(combo_id)
+        categories = menu_model.list_categories()
+        option_groups = menu_model.build_combo_option_groups(item) if item else []
     except AppDBError as exc:
         flash(exc.message, "danger")
         return redirect(url_for("public.menu"))
     if not item or item["TrangThai"] != "Đang bán":
         flash("Combo không tồn tại hoặc đã ngừng bán.", "warning")
         return redirect(url_for("public.menu"))
-    return render_template("public/item_detail.html", item=item, kind="combo")
+    return render_template(
+        "public/item_detail.html",
+        item=item,
+        kind="combo",
+        categories=categories,
+        option_groups=option_groups,
+    )
 
 
 # --- Giỏ hàng & Đặt hàng trực tuyến ---
@@ -143,7 +153,18 @@ def cart_add():
     kind = request.form.get("kind") or "product"
     item_id_raw = request.form.get("item_id") or ""
     qty_raw = request.form.get("so_luong") or "1"
-    note = (request.form.get("ghi_chu") or "").strip()[:255]
+    raw_note = (request.form.get("ghi_chu") or "").strip()
+
+    # Gom các lựa chọn phần ăn trong combo (CHỌN GÀ, CHỌN KHOAI, CHỌN NƯỚC...) vào GhiChuMon
+    combo_choices: list[str] = []
+    if kind == "combo":
+        opt_keys = sorted(k for k in request.form.keys() if k.startswith("combo_opt_"))
+        for k in opt_keys:
+            val = (request.form.get(k) or "").strip()
+            if val:
+                combo_choices.append(val)
+    combined_parts = combo_choices + ([raw_note] if raw_note else [])
+    note = " | ".join(combined_parts)[:255]
 
     if not item_id_raw.isdigit() or not qty_raw.isdigit() or int(qty_raw) <= 0:
         flash("Số lượng đặt món phải lớn hơn 0.", "danger")
