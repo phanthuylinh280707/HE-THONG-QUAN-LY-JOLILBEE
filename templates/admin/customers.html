@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Khách hàng &amp; Thẻ thành viên — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-people-fill text-danger"></i> Quản lý Khách hàng &amp; Thẻ thành viên</h2>
+    <form method="get" class="d-flex gap-2">
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Tìm họ tên / SĐT...">
+        <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-search"></i> Tìm</button>
+    </form>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Bảng hạng thành viên -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold">Hạng thành viên (HANGTHANHVIEN)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0 small">
+                    <thead class="table-light"><tr><th>Hạng</th><th class="text-end">Điểm tối thiểu</th><th class="text-end">Ưu đãi</th></tr></thead>
+                    <tbody>
+                        {% for t in tiers %}
+                        <tr>
+                            <td class="fw-semibold">{{ t.TenHang }}</td>
+                            <td class="text-end">{{ t.DiemToiThieu|num }} điểm</td>
+                            <td class="text-end text-danger fw-bold">{{ t.TyLeUuDai }}%</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Chưa có dữ liệu hạng.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thêm khách hàng mới -->
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-danger text-white fw-bold">Thêm khách hàng &amp; Mở thẻ thành viên (KHACHHANG + THETHANHVIEN)</div>
+            <div class="card-body">
+                <form method="post" class="row g-2">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-4"><label class="form-label small">Họ tên *</label><input type="text" name="ho_ten" class="form-control" required></div>
+                    <div class="col-md-4"><label class="form-label small">Số điện thoại *</label><input type="text" name="sdt" class="form-control" required></div>
+                    <div class="col-md-4"><label class="form-label small">Email</label><input type="email" name="email" class="form-control"></div>
+                    <div class="col-md-9"><input type="text" name="dia_chi" class="form-control" placeholder="Địa chỉ giao hàng mặc định (tùy chọn)"></div>
+                    <div class="col-md-3"><button class="btn btn-jb w-100" type="submit"><i class="bi bi-person-plus"></i> Tạo khách hàng</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Danh sách khách hàng & thẻ -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white fw-bold">Danh sách khách hàng ({{ customers|length }})</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã KH</th>
+                    <th>Khách hàng</th>
+                    <th>Thẻ / Hạng</th>
+                    <th class="text-end">Điểm tích lũy</th>
+                    <th>Trạng thái thẻ</th>
+                    {% if current_user and current_user.TenChucVu == ROLE_MANAGER %}
+                    <th>Điều chỉnh điểm (LICHSU_DIEM)</th>
+                    <th class="text-end">Đổi trạng thái thẻ</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td class="fw-bold">#{{ c.MaKhachHang }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ c.HoTen }}</div>
+                        <div class="text-muted">{{ c.SoDienThoai }}{% if c.Email %} · {{ c.Email }}{% endif %}</div>
+                    </td>
+                    <td>
+                        {% if c.MaThe %}
+                            <span class="badge bg-warning text-dark">{{ c.TenHang }} ({{ c.TyLeUuDai }}%)</span>
+                            <div class="text-muted">Thẻ #{{ c.MaThe }}</div>
+                        {% else %}
+                            <span class="text-muted">Chưa có thẻ</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold text-danger">{{ (c.DiemTichLuy or 0)|num }}</td>
+                    <td>
+                        {% if c.MaThe %}
+                            <span class="badge bg-{{ c.TrangThaiThe|badge }}">{{ c.TrangThaiThe }}</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    {% if current_user and current_user.TenChucVu == ROLE_MANAGER %}
+                    <td>
+                        {% if c.MaThe and c.TrangThaiThe == 'Đang hoạt động' %}
+                        <form method="post" action="{{ url_for('admin.adjust_card_points', card_id=c.MaThe) }}" class="d-flex gap-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="number" name="so_diem" class="form-control form-control-sm" style="width:90px" placeholder="+/- điểm" required>
+                            <select name="ly_do" class="form-select form-select-sm" style="width:120px">
+                                <option value="Điều chỉnh">Điều chỉnh</option>
+                                <option value="Đổi ưu đãi">Đổi ưu đãi</option>
+                                <option value="Tích điểm">Tích điểm</option>
+                                <option value="Hết hạn">Hết hạn</option>
+                            </select>
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Lưu</button>
+                        </form>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if c.MaThe %}
+                        <form method="post" action="{{ url_for('admin.update_card_status', card_id=c.MaThe) }}" class="d-inline-flex gap-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <select name="trang_thai" class="form-select form-select-sm" style="width:135px">
+                                {% for st in ['Đang hoạt động', 'Tạm khóa', 'Đã hủy'] %}
+                                    <option value="{{ st }}" {% if st == c.TrangThaiThe %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                            <button class="btn btn-outline-secondary btn-sm" type="submit">Đổi</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-3">Không có dữ liệu khách hàng.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Lịch sử giao dịch điểm gần đây -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold">Lịch sử tích &amp; điều chỉnh điểm gần đây (LICHSU_DIEM)</div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 small">
+            <thead class="table-light">
+                <tr><th>Mã GD</th><th>Khách hàng</th><th>Thẻ</th><th>Hóa đơn</th><th class="text-end">Số điểm</th><th>Lý do</th><th>Thời gian</th></tr>
+            </thead>
+            <tbody>
+                {% for ls in point_logs %}
+                <tr>
+                    <td>#{{ ls.MaGDDiem }}</td>
+                    <td>{{ ls.HoTen }} <span class="text-muted">({{ ls.SoDienThoai }})</span></td>
+                    <td>#{{ ls.MaThe }}</td>
+                    <td>{% if ls.MaHoaDon %}#{{ ls.MaHoaDon }}{% else %}—{% endif %}</td>
+                    <td class="text-end fw-bold {{ 'text-success' if ls.SoDiem > 0 else 'text-danger' }}">{{ '%+d'|format(ls.SoDiem) }}</td>
+                    <td>{{ ls.LyDo }}</td>
+                    <td>{{ ls.ThoiGian|dt }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-3">Chưa có lịch sử điểm.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

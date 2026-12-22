@@ -41,7 +41,7 @@ views/
 public/
 ```
 
-> **Lưu ý hiện trạng:** Đây là cấu trúc định hướng theo báo cáo, không phải bằng chứng rằng repository đã có đủ các tệp/thư mục trên. Hiện tại repository đang có `Jollibee_CSDL.sql`, `db_connect.py` (mô-đun kiểm tra kết nối SQL Server bằng Python/`pyodbc`), `.env.example`, `README.md`, `AGENTS.md` và báo cáo tiểu luận. Hãy tuân theo cấu trúc thực tế hiện có nếu nó đã được tổ chức khác một cách nhất quán.
+> **Lưu ý hiện trạng:** Đây là cấu trúc định hướng theo báo cáo. Trong repository thực tế, website đã được triển khai bằng **Python (Flask) + Jinja2 + Bootstrap 5 + `pyodbc`** với cấu trúc MVC gồm `app.py`, `config.py`, `db_connect.py`, `models/`, `routes/`, `utils/`, `templates/`, `static/`, `tests/`, `Jollibee_CSDL.sql` và `requirements.txt`. Hãy tuân theo cấu trúc thực tế hiện có của repository.
 
 ## 4. Quy tắc nghiệp vụ bắt buộc
 

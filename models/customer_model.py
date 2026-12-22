@@ -220,3 +220,74 @@ def process_feedback(ma_ph: int, ma_nv: int, trang_thai: str, ket_qua: str | Non
         """,
         (ma_nv, trang_thai, ket_qua or None, trang_thai, ma_ph),
     )
+
+
+def update_card_status(ma_the: int, trang_thai: str) -> None:
+    """Chuyển trạng thái thẻ thành viên (không xóa vật lý thẻ đã phát sinh giao dịch)."""
+    allowed = ("Đang hoạt động", "Tạm khóa", "Đã hủy")
+    if trang_thai not in allowed:
+        raise ValueError("Trạng thái thẻ không hợp lệ.")
+    execute_write(
+        "UPDATE THETHANHVIEN SET TrangThai = ? WHERE MaThe = ?",
+        (trang_thai, ma_the),
+    )
+
+
+def adjust_member_points(ma_the: int, so_diem: int, ly_do: str = "Điều chỉnh") -> int:
+    """Cộng/trừ điểm thành viên trong 1 transaction: ghi LICHSU_DIEM và cập nhật lại hạng thẻ."""
+    allowed_reasons = ("Tích điểm", "Đổi ưu đãi", "Hết hạn", "Điều chỉnh")
+    if so_diem == 0:
+        raise ValueError("Số điểm điều chỉnh phải khác 0.")
+    if ly_do not in allowed_reasons:
+        raise ValueError("Lý do biến động điểm không hợp lệ.")
+
+    with db_cursor(commit=True) as cur:
+        cur.execute("SELECT DiemTichLuy, TrangThai FROM THETHANHVIEN WHERE MaThe = ?", (ma_the,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("Không tìm thấy thẻ thành viên.")
+        if row[1] != "Đang hoạt động":
+            raise ValueError("Chỉ có thể điều chỉnh điểm cho thẻ đang hoạt động.")
+
+        new_points = int(row[0]) + int(so_diem)
+        if new_points < 0:
+            raise ValueError("Điểm tích lũy sau điều chỉnh không được âm.")
+
+        cur.execute(
+            """
+            SELECT TOP 1 MaHang
+            FROM HANGTHANHVIEN
+            WHERE DiemToiThieu <= ?
+            ORDER BY DiemToiThieu DESC
+            """,
+            (new_points,),
+        )
+        tier = cur.fetchone()
+        ma_hang = int(tier[0]) if tier else 1
+
+        cur.execute(
+            "UPDATE THETHANHVIEN SET DiemTichLuy = ?, MaHang = ? WHERE MaThe = ?",
+            (new_points, ma_hang, ma_the),
+        )
+        cur.execute(
+            """
+            INSERT INTO LICHSU_DIEM (MaThe, MaHoaDon, SoDiem, LyDo)
+            VALUES (?, NULL, ?, ?)
+            """,
+            (ma_the, int(so_diem), ly_do),
+        )
+        return new_points
+
+
+def list_recent_point_history(limit: int = 30) -> list[dict[str, Any]]:
+    return query_all(
+        """
+        SELECT TOP (?) ls.MaGDDiem, ls.MaThe, ls.MaHoaDon, ls.SoDiem, ls.LyDo,
+               ls.ThoiGian, ls.NgayHetHan, kh.HoTen, kh.SoDienThoai
+        FROM LICHSU_DIEM ls
+        JOIN THETHANHVIEN t ON t.MaThe = ls.MaThe
+        JOIN KHACHHANG kh ON kh.MaKhachHang = t.MaKhachHang
+        ORDER BY ls.ThoiGian DESC, ls.MaGDDiem DESC
+        """,
+        (limit,),
+    )

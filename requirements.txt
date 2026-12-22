@@ -1,4 +1,5 @@
 Flask>=3.0,<4.0
+gunicorn>=22.0
 pyodbc>=5.0
 python-dotenv>=1.0
 bcrypt>=4.1
