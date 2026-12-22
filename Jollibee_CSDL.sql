@@ -1420,3 +1420,42 @@ EXEC sp_LapHoaDon @MaDonHang = @MaDon, @MaNhanVienLap = 2, @MaKM = 1, @PhuongThu
 SELECT * FROM HOADON WHERE MaHoaDon = @MaHD;
 SELECT TOP 3 * FROM LICHSU_DIEM ORDER BY MaGDDiem DESC;   -- trigger đã tự cộng điểm
 GO
+
+
+--Tính tổng doanh thu tháng 11
+SELECT
+    MONTH(NgayLap) AS Thang,
+    YEAR(NgayLap) AS Nam,
+    COUNT(MaHoaDon) AS TongSoHoaDon,
+    SUM(TongTienHang) AS TongTienHang,
+    SUM(TienGiamGia) AS TongGiamGia,
+    SUM(PhiGiaoHang) AS TongPhiGiaoHang,
+    SUM(TongTienHang - TienGiamGia + PhiGiaoHang) AS TongDoanhThu
+FROM HOADON
+WHERE NgayLap >= '2026-11-01'
+  AND NgayLap < '2026-12-01'
+GROUP BY YEAR(NgayLap), MONTH(NgayLap);
+
+--Truy xuất chi tiết doanh thu từng hóa đơn trong tháng 11
+SELECT
+    CAST(NgayLap AS DATE) AS Ngay,
+    COUNT(MaHoaDon) AS SoHoaDon,
+    SUM(TongTienHang - TienGiamGia
+        + PhiGiaoHang) AS DoanhThu
+FROM HOADON
+WHERE NgayLap >= '2026-11-01'
+  AND NgayLap < '2026-12-01'
+GROUP BY CAST(NgayLap AS DATE)
+ORDER BY Ngay;
+
+--Truy xuất doanh thu theo từng ngày trong tháng 11
+SELECT
+    CAST(NgayLap AS DATE) AS Ngay,
+    COUNT(MaHoaDon) AS SoHoaDon,
+    SUM(TongTienHang - TienGiamGia
+        + PhiGiaoHang) AS DoanhThu
+FROM HOADON
+WHERE NgayLap >= '2026-11-01'
+  AND NgayLap < '2026-12-01'
+GROUP BY CAST(NgayLap AS DATE)
+ORDER BY Ngay;
