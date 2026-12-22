@@ -110,4 +110,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 app = create_app()
 
 if __name__ == "__main__":
+    display_host = "127.0.0.1" if Config.HOST in ("0.0.0.0", "") else Config.HOST
+    print(f"Website Jollibee dang chay tai: http://{display_host}:{Config.PORT}", flush=True)
+    print(f"Trang dang nhap Quan ly:       http://{display_host}:{Config.PORT}/login", flush=True)
     app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG)
