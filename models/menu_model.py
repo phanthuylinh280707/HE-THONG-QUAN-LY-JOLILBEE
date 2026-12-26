@@ -318,12 +318,19 @@ def toggle_combo_status(combo_id: int) -> None:
 # --- Khuyến mãi ---
 
 
+def _has_giam_toi_da_column() -> bool:
+    """Kiểm tra CSDL hiện tại đã có cột KHUYENMAI.GiamToiDa hay chưa (tương thích ngược)."""
+    row = query_one("SELECT COL_LENGTH('dbo.KHUYENMAI', 'GiamToiDa') AS ColLen")
+    return bool(row and row.get("ColLen") is not None)
+
+
 def list_promotions(only_active: bool = False) -> list[dict[str, Any]]:
     where = "WHERE km.TrangThai = N'Đang diễn ra'" if only_active else ""
+    max_col = "km.GiamToiDa" if _has_giam_toi_da_column() else "CAST(NULL AS DECIMAL(12,0)) AS GiamToiDa"
     promos = query_all(
         f"""
         SELECT km.MaKM, km.TenKM, km.LoaiKM, km.MucUuDai, km.DonViUuDai,
-               km.GiaTriDonToiThieu, km.NgayBatDau, km.NgayKetThuc,
+               km.GiaTriDonToiThieu, {max_col}, km.NgayBatDau, km.NgayKetThuc,
                km.MaNhanVienDuyet, nv.HoTen AS NguoiDuyet, km.TrangThai
         FROM KHUYENMAI km
         JOIN NHANVIEN nv ON nv.MaNhanVien = km.MaNhanVienDuyet
@@ -353,10 +360,12 @@ def list_promotions(only_active: bool = False) -> list[dict[str, Any]]:
 
 
 def list_invoice_promotions() -> list[dict[str, Any]]:
-    """Danh sách khuyến mãi loại 'Giảm giá hóa đơn' để thu ngân chọn khi lập hóa đơn."""
+    """Danh sách khuyến mãi loại 'Giảm giá hóa đơn' để thu ngân và khách chọn khi lập hóa đơn."""
+    max_col = "GiamToiDa" if _has_giam_toi_da_column() else "CAST(NULL AS DECIMAL(12,0)) AS GiamToiDa"
     return query_all(
-        """
-        SELECT MaKM, TenKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, NgayBatDau, NgayKetThuc, TrangThai
+        f"""
+        SELECT MaKM, TenKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, {max_col},
+               NgayBatDau, NgayKetThuc, TrangThai
         FROM KHUYENMAI
         WHERE LoaiKM = N'Giảm giá hóa đơn'
         ORDER BY CASE TrangThai WHEN N'Đang diễn ra' THEN 0 ELSE 1 END, MaKM
@@ -374,7 +383,31 @@ def create_promotion(
     ngay_ket_thuc: str,
     ma_nv_duyet: int,
     trang_thai: str,
+    giam_toi_da: int | None = None,
 ) -> int:
+    if _has_giam_toi_da_column():
+        sql = """
+            INSERT INTO KHUYENMAI
+                (TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, GiamToiDa,
+                 NgayBatDau, NgayKetThuc, MaNhanVienDuyet, TrangThai)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        return execute_insert_identity(
+            sql,
+            (
+                ten_km,
+                loai_km,
+                muc_uu_dai,
+                don_vi,
+                gia_tri_toi_thieu,
+                giam_toi_da,
+                ngay_bat_dau,
+                ngay_ket_thuc,
+                ma_nv_duyet,
+                trang_thai,
+            ),
+        )
+
     sql = """
         INSERT INTO KHUYENMAI
             (TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu,
@@ -385,6 +418,13 @@ def create_promotion(
         sql,
         (ten_km, loai_km, muc_uu_dai, don_vi, gia_tri_toi_thieu, ngay_bat_dau, ngay_ket_thuc, ma_nv_duyet, trang_thai),
     )
+
+
+def update_promotion_max_discount(km_id: int, giam_toi_da: int | None) -> None:
+    """Cập nhật mức giảm tối đa cho một chương trình khuyến mãi."""
+    if not _has_giam_toi_da_column():
+        raise ValueError("CSDL chưa có cột GiamToiDa. Hãy chạy tệp migrations/add_giam_toi_da.sql trước.")
+    execute_write("UPDATE KHUYENMAI SET GiamToiDa = ? WHERE MaKM = ?", (giam_toi_da, km_id))
 
 
 def update_promotion_status(km_id: int, trang_thai: str) -> None:

@@ -17,10 +17,11 @@
             <label class="form-label small">Đơn vị *</label>
             <select name="don_vi_uu_dai" class="form-select">{% for u in promo_units %}<option value="{{ u }}">{{ u }}</option>{% endfor %}</select>
         </div>
-        <div class="col-md-3"><label class="form-label small">Giá trị đơn tối thiểu (đ)</label><input type="number" min="0" name="gia_tri_toi_thieu" class="form-control" placeholder="Để trống nếu không"></div>
+        <div class="col-md-2"><label class="form-label small">Đơn tối thiểu (đ)</label><input type="number" min="0" name="gia_tri_toi_thieu" class="form-control" placeholder="VD: 100000"></div>
+        <div class="col-md-2"><label class="form-label small">Giảm tối đa (đ)</label><input type="number" min="0" name="giam_toi_da" class="form-control" placeholder="VD: 50000"></div>
         <div class="col-md-3"><label class="form-label small">Ngày bắt đầu *</label><input type="date" name="ngay_bat_dau" class="form-control" required></div>
         <div class="col-md-3"><label class="form-label small">Ngày kết thúc *</label><input type="date" name="ngay_ket_thuc" class="form-control" required></div>
-        <div class="col-md-3">
+        <div class="col-md-2">
             <label class="form-label small">Trạng thái</label>
             <select name="trang_thai" class="form-select">{% for s in promo_statuses %}<option value="{{ s }}" {% if s == 'Đang diễn ra' %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
         </div>
@@ -47,11 +48,19 @@
                 </form>
             </div>
             <div class="card-body small">
-                <div class="row g-2 mb-2">
-                    <div class="col-md-3"><strong>Mức ưu đãi:</strong> {{ km.MucUuDai|num }} {{ km.DonViUuDai }}</div>
-                    <div class="col-md-3"><strong>Đơn tối thiểu:</strong> {{ km.GiaTriDonToiThieu|vnd if km.GiaTriDonToiThieu else 'Không yêu cầu' }}</div>
+                <div class="row g-2 mb-2 align-items-center">
+                    <div class="col-md-2"><strong>Mức ưu đãi:</strong> {{ km.MucUuDai|num }} {{ km.DonViUuDai }}</div>
+                    <div class="col-md-2"><strong>Đơn tối thiểu:</strong> {{ km.GiaTriDonToiThieu|vnd if km.GiaTriDonToiThieu else 'Không yêu cầu' }}</div>
+                    <div class="col-md-3">
+                        <form method="post" action="{{ url_for('admin.promotion_update_cap', km_id=km.MaKM) }}" class="d-flex align-items-center gap-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <strong class="text-nowrap">Tối đa:</strong>
+                            <input type="number" min="0" name="giam_toi_da" class="form-control form-control-sm" value="{{ km.GiamToiDa|int if km.GiamToiDa is not none else '' }}" placeholder="Không giới hạn" style="max-width:125px">
+                            <button class="btn btn-outline-danger btn-sm" type="submit" title="Lưu trần giảm tối đa">Lưu</button>
+                        </form>
+                    </div>
                     <div class="col-md-3"><strong>Hiệu lực:</strong> {{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }}</div>
-                    <div class="col-md-3"><strong>Người duyệt:</strong> {{ km.NguoiDuyet }}</div>
+                    <div class="col-md-2"><strong>Duyệt:</strong> {{ km.NguoiDuyet }}</div>
                 </div>
                 {% if km.ChiTiet %}
                 <div class="mb-2">

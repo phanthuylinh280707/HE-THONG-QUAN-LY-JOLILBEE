@@ -96,8 +96,8 @@
                                 <option value="">-- Không dùng khuyến mãi hóa đơn --</option>
                                 {% for km in invoice_promos %}
                                 <option value="{{ km.MaKM }}" {% if selected_ma_km == km.MaKM %}selected{% endif %} {% if not km.Eligible %}disabled{% endif %}>
-                                    [{{ km.MaCode }}] {{ km.TenKM }}
-                                    {% if km.Eligible %}(Giảm {{ km.EstimatedDiscount|vnd }}){% else %}— {{ km.Reason }}{% endif %}
+                                    [{{ km.MaCode }}] {{ km.TenKM }}{% if km.GiamToiDa %} · Tối đa {{ km.GiamToiDa|vnd }}{% endif %}
+                                    {% if km.Eligible %}(Giảm {{ km.EstimatedDiscount|vnd }}{% if km.CapApplied %} — trần tối đa{% endif %}){% else %}— {{ km.Reason }}{% endif %}
                                 </option>
                                 {% endfor %}
                             </select>

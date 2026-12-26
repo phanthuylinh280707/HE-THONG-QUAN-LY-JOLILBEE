@@ -181,6 +181,7 @@ CREATE TABLE KHUYENMAI (
     MucUuDai DECIMAL(12,2) NOT NULL,
     DonViUuDai NVARCHAR(10) NOT NULL,
     GiaTriDonToiThieu DECIMAL(12,0),
+    GiamToiDa DECIMAL(12,0),
     NgayBatDau DATE NOT NULL,
     NgayKetThuc DATE NOT NULL,
     MaNhanVienDuyet INT NOT NULL,
@@ -190,6 +191,7 @@ CREATE TABLE KHUYENMAI (
     CONSTRAINT CK_KHUYENMAI_LoaiKM CHECK (LoaiKM IN (N'Giảm giá hóa đơn', N'Giảm giá món/combo', N'Tặng sản phẩm', N'Tích điểm gấp đôi')),
     CONSTRAINT CK_KHUYENMAI_MucUuDai CHECK (MucUuDai >= 0),
     CONSTRAINT CK_KHUYENMAI_DonViUuDai CHECK (DonViUuDai IN (N'%', N'VNĐ', N'Điểm')),
+    CONSTRAINT CK_KHUYENMAI_GiamToiDa CHECK (GiamToiDa IS NULL OR GiamToiDa >= 0),
     CONSTRAINT CK_KHUYENMAI_TrangThai CHECK (TrangThai IN (N'Chưa bắt đầu', N'Đang diễn ra', N'Đã kết thúc')),
     CONSTRAINT CK_KHUYENMAI_NghiepVu1 CHECK (NgayKetThuc >= NgayBatDau)
 );
@@ -665,12 +667,12 @@ INSERT INTO CT_COMBO (MaCombo, MaSP, SoLuong) VALUES
 
 -- KHUYENMAI (5 bản ghi)
 SET IDENTITY_INSERT KHUYENMAI ON;
-INSERT INTO KHUYENMAI (MaKM, TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, NgayBatDau, NgayKetThuc, MaNhanVienDuyet, TrangThai) VALUES
-  (1, N'Giảm 15% cho hóa đơn từ 100.000đ', N'Giảm giá hóa đơn', 15, N'%', 100000, '2026-11-01', '2026-12-31', 1, N'Đang diễn ra'),
-  (2, N'Giảm 10.000đ cho hóa đơn từ 150.000đ', N'Giảm giá hóa đơn', 10000, N'VNĐ', 150000, '2026-11-15', '2026-12-15', 1, N'Đang diễn ra'),
-  (3, N'Mua combo gà tặng kem sundae', N'Tặng sản phẩm', 100, N'%', NULL, '2026-11-20', '2026-12-20', 1, N'Đang diễn ra'),
-  (4, N'Tích điểm gấp đôi cuối tuần', N'Tích điểm gấp đôi', 2, N'Điểm', NULL, '2026-11-01', '2026-12-31', 1, N'Đang diễn ra'),
-  (5, N'Giảm 20% Burger bò phô mai', N'Giảm giá món/combo', 20, N'%', NULL, '2026-10-01', '2026-10-31', 1, N'Đã kết thúc');
+INSERT INTO KHUYENMAI (MaKM, TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, GiamToiDa, NgayBatDau, NgayKetThuc, MaNhanVienDuyet, TrangThai) VALUES
+  (1, N'Giảm 15% cho hóa đơn từ 100.000đ (tối đa 50.000đ)', N'Giảm giá hóa đơn', 15, N'%', 100000, 50000, '2026-11-01', '2026-12-31', 1, N'Đang diễn ra'),
+  (2, N'Giảm 10.000đ cho hóa đơn từ 150.000đ', N'Giảm giá hóa đơn', 10000, N'VNĐ', 150000, NULL, '2026-11-15', '2026-12-15', 1, N'Đang diễn ra'),
+  (3, N'Mua combo gà tặng kem sundae', N'Tặng sản phẩm', 100, N'%', NULL, NULL, '2026-11-20', '2026-12-20', 1, N'Đang diễn ra'),
+  (4, N'Tích điểm gấp đôi cuối tuần', N'Tích điểm gấp đôi', 2, N'Điểm', NULL, NULL, '2026-11-01', '2026-12-31', 1, N'Đang diễn ra'),
+  (5, N'Giảm 20% Burger bò phô mai', N'Giảm giá món/combo', 20, N'%', NULL, 30000, '2026-10-01', '2026-10-31', 1, N'Đã kết thúc');
 SET IDENTITY_INSERT KHUYENMAI OFF;
 
 -- CT_KHUYENMAI (5 bản ghi)
@@ -1170,8 +1172,15 @@ BEGIN
     IF @MaKM IS NOT NULL
     BEGIN
         SET @GiamKM = NULL;
-        SELECT @GiamKM = CASE km.DonViUuDai WHEN N'%'   THEN ROUND(@Tong * km.MucUuDai / 100, 0)
-                                            WHEN N'VNĐ' THEN km.MucUuDai ELSE 0 END
+        SELECT @GiamKM = CASE km.DonViUuDai
+                            WHEN N'%' THEN
+                                CASE WHEN km.GiamToiDa IS NOT NULL AND ROUND(@Tong * km.MucUuDai / 100, 0) > km.GiamToiDa
+                                     THEN km.GiamToiDa
+                                     ELSE ROUND(@Tong * km.MucUuDai / 100, 0)
+                                END
+                            WHEN N'VNĐ' THEN km.MucUuDai
+                            ELSE 0
+                         END
         FROM KHUYENMAI km
         WHERE km.MaKM = @MaKM AND km.LoaiKM = N'Giảm giá hóa đơn'
           AND CAST(GETDATE() AS DATE) BETWEEN km.NgayBatDau AND km.NgayKetThuc
