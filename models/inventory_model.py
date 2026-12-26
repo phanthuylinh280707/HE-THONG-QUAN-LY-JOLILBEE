@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
 from utils.db import AppDBError, db_cursor, execute_insert_identity, execute_write, query_all, query_one
@@ -10,29 +11,152 @@ from utils.db import AppDBError, db_cursor, execute_insert_identity, execute_wri
 # --- Tồn kho & Cảnh báo ---
 
 
-def list_stock_by_ingredient() -> list[dict[str, Any]]:
-    return query_all(
+def classify_expiry_status(days_left: int | None, warn_days: int = 7) -> dict[str, str]:
+    """Phân loại điều kiện hạn sử dụng thành 4 mức cảnh báo trực quan."""
+    if days_left is None:
+        return {"code": "none", "label": "Chưa có lô tồn", "badge": "secondary", "row_class": ""}
+    if days_left < 0:
+        return {
+            "code": "expired",
+            "label": f"Đã hết hạn ({abs(days_left)} ngày)",
+            "badge": "danger",
+            "row_class": "table-danger",
+        }
+    if days_left == 0:
+        return {
+            "code": "urgent",
+            "label": "Hết hạn hôm nay",
+            "badge": "danger",
+            "row_class": "table-danger",
+        }
+    if days_left <= 3:
+        return {
+            "code": "urgent",
+            "label": f"Khẩn cấp (còn {days_left} ngày)",
+            "badge": "danger",
+            "row_class": "table-warning",
+        }
+    if days_left <= warn_days:
+        return {
+            "code": "warning",
+            "label": f"Sắp hết hạn (còn {days_left} ngày)",
+            "badge": "warning text-dark",
+            "row_class": "table-warning",
+        }
+    return {
+        "code": "safe",
+        "label": f"Còn hạn ({days_left} ngày)",
+        "badge": "success",
+        "row_class": "",
+    }
+
+
+def list_stock_by_ingredient(ref_date: str | None = None, warn_days: int = 7) -> list[dict[str, Any]]:
+    rows = query_all(
         """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
         SELECT v.MaNL, v.TenNL, nl.NhomNL, v.DonViTinh, v.TonToiThieu, v.TonKho,
-               nl.GhiChuBaoQuan
+               nl.GhiChuBaoQuan,
+               ISNULL((SELECT SUM(lo.SoLuongNhap) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS TongNhap,
+               ISNULL((SELECT SUM(lo.DaXuat)      FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS DaXuat,
+               ISNULL((SELECT SUM(lo.HaoHut)      FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS HaoHut,
+               ISNULL((
+                   SELECT SUM(
+                       CASE
+                           WHEN ct.MaSP IS NOT NULL THEN ct.SoLuong * c1.DinhMuc
+                           ELSE ct.SoLuong * cb.SoLuong * c2.DinhMuc
+                       END
+                   )
+                   FROM CT_DONHANG ct
+                   JOIN DONHANG dh ON dh.MaDonHang = ct.MaDonHang
+                   LEFT JOIN CONGTHUC c1 ON c1.MaSP = ct.MaSP AND c1.MaNL = v.MaNL
+                   LEFT JOIN CT_COMBO cb ON cb.MaCombo = ct.MaCombo
+                   LEFT JOIN CONGTHUC c2 ON c2.MaSP = cb.MaSP AND c2.MaNL = v.MaNL
+                   WHERE dh.TrangThaiDon <> N'Đã hủy'
+                     AND (c1.MaNL IS NOT NULL OR c2.MaNL IS NOT NULL)
+               ), 0) AS TieuHaoTheoDon,
+               COALESCE(
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay),
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0)
+               ) AS HanSuDungGanNhat,
+               DATEDIFF(DAY, @Ngay, COALESCE(
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay),
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0)
+               )) AS SoNgayConLai,
+               (SELECT COUNT(*)
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung < @Ngay) AS SoLoHetHan,
+               (SELECT COUNT(*)
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0
+                  AND lo.HanSuDung >= @Ngay AND lo.HanSuDung <= DATEADD(DAY, ?, @Ngay)) AS SoLoSapHetHan
         FROM vw_TonKhoNguyenLieu v
         JOIN NGUYENLIEU nl ON nl.MaNL = v.MaNL
-        ORDER BY CASE WHEN v.TonKho < v.TonToiThieu THEN 0 ELSE 1 END, v.TenNL
-        """
+        ORDER BY
+            CASE WHEN (SELECT COUNT(*) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung < @Ngay) > 0 THEN 0
+                 WHEN (SELECT COUNT(*) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay AND lo.HanSuDung <= DATEADD(DAY, ?, @Ngay)) > 0 THEN 1
+                 WHEN v.TonKho < v.TonToiThieu THEN 2
+                 ELSE 3 END,
+            v.TenNL
+        """,
+        (ref_date, warn_days, warn_days),
     )
+    for r in rows:
+        days_val = int(r["SoNgayConLai"]) if r.get("SoNgayConLai") is not None else None
+        r["ExpiryInfo"] = classify_expiry_status(days_val, warn_days=warn_days)
+        ton_kho = float(r.get("TonKho") or 0)
+        ton_min = float(r.get("TonToiThieu") or 0)
+        r["DaDungThucTe"] = float(r.get("DaXuat") or 0) + float(r.get("HaoHut") or 0)
+        r["ThieuSoVoiToiThieu"] = max(0.0, ton_min - ton_kho)
+        r["TyLeTonPct"] = int(min(100, round((ton_kho / ton_min) * 100))) if ton_min > 0 else 100
+    return rows
 
 
-def list_stock_by_lot(only_remaining: bool = False) -> list[dict[str, Any]]:
+def list_stock_by_lot(
+    only_remaining: bool = False,
+    ref_date: str | None = None,
+    warn_days: int = 7,
+) -> list[dict[str, Any]]:
     where = "WHERE v.ConLai > 0" if only_remaining else ""
-    return query_all(
+    rows = query_all(
         f"""
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
         SELECT v.MaLo, v.MaNL, v.TenNL, v.DonViTinh, v.HanSuDung,
                v.SoLuongNhap, v.DaXuat, v.HaoHut, v.ConLai,
-               DATEDIFF(DAY, CAST(GETDATE() AS DATE), v.HanSuDung) AS SoNgayConLai
+               DATEDIFF(DAY, @Ngay, v.HanSuDung) AS SoNgayConLai
         FROM vw_TonKhoTheoLo v
         {where}
         ORDER BY v.HanSuDung ASC, v.MaLo ASC
+        """,
+        (ref_date,),
+    )
+    for r in rows:
+        days_val = int(r["SoNgayConLai"]) if r.get("SoNgayConLai") is not None else None
+        r["ExpiryInfo"] = classify_expiry_status(days_val, warn_days=warn_days)
+    return rows
+
+
+def list_expired_lots(ref_date: str | None = None) -> list[dict[str, Any]]:
+    """Cảnh báo các lô nguyên liệu ĐÃ HẾT HẠN nhưng vẫn còn tồn kho (ConLai > 0)."""
+    return query_all(
         """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
+        SELECT v.MaLo, v.MaNL, v.TenNL, v.DonViTinh, v.HanSuDung, v.ConLai,
+               DATEDIFF(DAY, v.HanSuDung, @Ngay) AS SoNgayQuaHan
+        FROM vw_TonKhoTheoLo v
+        WHERE v.ConLai > 0
+          AND v.HanSuDung < @Ngay
+        ORDER BY v.HanSuDung ASC, v.MaLo ASC
+        """,
+        (ref_date,),
     )
 
 
@@ -212,6 +336,7 @@ def list_import_receipts() -> list[dict[str, Any]]:
                nvn.HoTen AS NhanVienNhap,
                nvd.HoTen AS NhanVienDuyet,
                (SELECT COUNT(*) FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS SoLo,
+               (SELECT MIN(ct.HanSuDung) FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS HanSuDungSomNhat,
                (SELECT ISNULL(SUM(ct.SoLuongNhap * ct.DonGiaNhap), 0)
                 FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS TongGiaTri
         FROM PHIEUNHAPKHO pn
@@ -253,6 +378,40 @@ def get_import_receipt(ma_phieu_nhap: int) -> dict[str, Any] | None:
     return pn
 
 
+def validate_lot_dates(
+    ngay_nhap: str | date | None,
+    ngay_sx: str | date | None,
+    han_sd: str | date | None,
+) -> tuple[str | None, str]:
+    """Kiểm tra hợp lệ Ngày sản xuất & Ngày hết hạn của lô hàng nhập kho."""
+    if not han_sd:
+        raise AppDBError("Vui lòng nhập ngày hết hạn (Hạn sử dụng) cho từng lô hàng.")
+
+    def _parse(val: str | date | None, label: str) -> date | None:
+        if val is None or val == "":
+            return None
+        if isinstance(val, datetime):
+            return val.date()
+        if isinstance(val, date):
+            return val
+        try:
+            return datetime.strptime(str(val).strip(), "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise AppDBError(f"{label} không đúng định dạng YYYY-MM-DD.") from exc
+
+    d_nhap = _parse(ngay_nhap, "Ngày nhập") or date.today()
+    d_sx = _parse(ngay_sx, "Ngày sản xuất")
+    d_hsd = _parse(han_sd, "Ngày hết hạn")
+    assert d_hsd is not None
+
+    if d_sx is not None and d_hsd <= d_sx:
+        raise AppDBError("Ngày hết hạn (Hạn sử dụng) phải lớn hơn Ngày sản xuất.")
+    if d_hsd < d_nhap:
+        raise AppDBError("Không thể nhập lô hàng đã hết hạn sử dụng (Hạn sử dụng nhỏ hơn Ngày nhập).")
+
+    return (d_sx.isoformat() if d_sx else None, d_hsd.isoformat())
+
+
 def create_import_receipt(
     ma_ncc: int,
     ma_nv_nhap: int,
@@ -262,6 +421,20 @@ def create_import_receipt(
 ) -> int:
     if not lots:
         raise AppDBError("Phiếu nhập kho phải có ít nhất một lô nguyên liệu.")
+
+    validated_lots: list[dict[str, Any]] = []
+    for lot in lots:
+        nsx_clean, hsd_clean = validate_lot_dates(ngay_nhap, lot.get("NgaySanXuat"), lot.get("HanSuDung"))
+        validated_lots.append(
+            {
+                "MaNL": int(lot["MaNL"]),
+                "SoLuongNhap": float(lot["SoLuongNhap"]),
+                "DonGiaNhap": int(lot["DonGiaNhap"]),
+                "NgaySanXuat": nsx_clean,
+                "HanSuDung": hsd_clean,
+            }
+        )
+
     with db_cursor(commit=True) as cur:
         cur.execute(
             """
@@ -275,7 +448,7 @@ def create_import_receipt(
             pass
         ma_pn = int(cur.fetchone()[0])
 
-        for lot in lots:
+        for lot in validated_lots:
             cur.execute(
                 """
                 INSERT INTO CT_PHIEUNHAPKHO
@@ -284,14 +457,43 @@ def create_import_receipt(
                 """,
                 (
                     ma_pn,
-                    int(lot["MaNL"]),
-                    float(lot["SoLuongNhap"]),
-                    int(lot["DonGiaNhap"]),
-                    lot.get("NgaySanXuat") or None,
+                    lot["MaNL"],
+                    lot["SoLuongNhap"],
+                    lot["DonGiaNhap"],
+                    lot["NgaySanXuat"],
                     lot["HanSuDung"],
                 ),
             )
         return ma_pn
+
+
+def update_import_lot_dates(
+    ma_phieu_nhap: int,
+    ma_lo: int,
+    ngay_sx: str | None,
+    han_sd: str,
+) -> None:
+    """Cập nhật Ngày SX & Ngày hết hạn cho lô thuộc phiếu nhập đang ở trạng thái Chờ duyệt."""
+    pn = query_one(
+        "SELECT NgayNhap, TrangThaiDuyet FROM PHIEUNHAPKHO WHERE MaPhieuNhap = ?",
+        (ma_phieu_nhap,),
+    )
+    if not pn:
+        raise AppDBError("Không tìm thấy phiếu nhập kho.")
+    if pn["TrangThaiDuyet"] != "Chờ duyệt":
+        raise AppDBError("Chỉ được sửa ngày hết hạn khi phiếu nhập đang ở trạng thái Chờ duyệt.")
+
+    nsx_clean, hsd_clean = validate_lot_dates(pn["NgayNhap"], ngay_sx, han_sd)
+    updated = execute_write(
+        """
+        UPDATE CT_PHIEUNHAPKHO
+        SET NgaySanXuat = ?, HanSuDung = ?
+        WHERE MaLo = ? AND MaPhieuNhap = ?
+        """,
+        (nsx_clean, hsd_clean, ma_lo, ma_phieu_nhap),
+    )
+    if updated == 0:
+        raise AppDBError("Không tìm thấy lô hàng trong phiếu nhập này.")
 
 
 def approve_import_receipt(ma_phieu_nhap: int, ma_nv_duyet: int, trang_thai: str) -> None:
@@ -345,10 +547,30 @@ def create_export_receipt(
     nguoi_nhan: str | None,
     items: list[tuple[int, float]],
 ) -> int:
-    """Lập phiếu xuất kho theo lô — trigger trg_CT_PHIEUXUATKHO_KiemTraTon tự chặn lô chưa duyệt/vượt tồn."""
+    """Lập phiếu xuất kho theo lô — chặn lô đã hết hạn & trigger tự chặn lô chưa duyệt/vượt tồn."""
     if not items:
         raise AppDBError("Phiếu xuất kho phải có ít nhất một lô nguyên liệu.")
     with db_cursor(commit=True) as cur:
+        # Kiểm tra điều kiện hạn sử dụng của từng lô trước khi xuất
+        for ma_lo, _so_luong in items:
+            cur.execute(
+                """
+                SELECT lo.HanSuDung, nl.TenNL
+                FROM CT_PHIEUNHAPKHO lo
+                JOIN NGUYENLIEU nl ON nl.MaNL = lo.MaNL
+                WHERE lo.MaLo = ?
+                """,
+                (int(ma_lo),),
+            )
+            lot_row = cur.fetchone()
+            if lot_row and lot_row[0] is not None:
+                hsd = lot_row[0].date() if isinstance(lot_row[0], datetime) else lot_row[0]
+                if hsd < date.today():
+                    raise AppDBError(
+                        f"Lô #{ma_lo} ({lot_row[1]}) đã hết hạn sử dụng ({hsd.strftime('%d/%m/%Y')}), "
+                        "không được xuất kho! Vui lòng chuyển sang mục Ghi nhận hao hụt (Quá hạn)."
+                    )
+
         cur.execute(
             """
             INSERT INTO PHIEUXUATKHO (LyDoXuat, MaNhanVienKho, NguoiNhan, TrangThai)

@@ -1,44 +1,90 @@
 {% extends "base.html" %}
 {% block title %}Phiếu nhập kho theo lô — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<h2 class="fw-bold mb-3"><i class="bi bi-box-arrow-in-down text-danger"></i> Quản lý Nhập kho theo lô &amp; Hạn sử dụng</h2>
+<h2 class="fw-bold mb-3"><i class="bi bi-box-arrow-in-down text-danger"></i> Quản lý Nhập kho theo lô &amp; Ngày hết hạn</h2>
 
 <form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <h5 class="fw-bold text-danger mb-3">Lập phiếu nhập kho mới (Trạng thái ban đầu: Chờ duyệt)</h5>
     <div class="row g-2 mb-3">
         <div class="col-md-5">
-            <label class="form-label small">Nhà cung cấp *</label>
+            <label class="form-label small fw-semibold">Nhà cung cấp *</label>
             <select name="ma_ncc" class="form-select">{% for n in suppliers %}<option value="{{ n.MaNCC }}">{{ n.TenNCC }}</option>{% endfor %}</select>
         </div>
-        <div class="col-md-3"><label class="form-label small">Ngày nhập</label><input type="date" name="ngay_nhap" class="form-control"></div>
-        <div class="col-md-4"><label class="form-label small">Ghi chú</label><input type="text" name="ghi_chu" class="form-control" placeholder="VD: Nhập đầu tuần"></div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Ngày nhập</label>
+            <input type="date" name="ngay_nhap" value="{{ today_str }}" class="form-control">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Ghi chú</label>
+            <input type="text" name="ghi_chu" class="form-control" placeholder="VD: Nhập đầu tuần">
+        </div>
     </div>
 
     <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="small fw-semibold">Chi tiết từng lô hàng nhập (CT_PHIEUNHAPKHO):</span>
+        <span class="small fw-semibold">Chi tiết từng lô hàng nhập (<code>CT_PHIEUNHAPKHO</code> — bắt buộc có Ngày hết hạn):</span>
         <button type="button" class="btn btn-outline-danger btn-sm" data-add-row="importLotsContainer"><i class="bi bi-plus"></i> Thêm lô</button>
     </div>
     <div id="importLotsContainer" class="d-flex flex-column gap-2 mb-3">
-        <div class="row g-2 align-items-end dynamic-row">
+        <div class="row g-2 align-items-end dynamic-row p-2 rounded-3 bg-light border">
             <div class="col-md-3">
-                <label class="form-label small">Nguyên liệu</label>
+                <label class="form-label small fw-semibold">Nguyên liệu / Sản phẩm</label>
                 <select name="ma_nl[]" class="form-select form-select-sm">{% for nl in ingredients %}<option value="{{ nl.MaNL }}">{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>{% endfor %}</select>
             </div>
-            <div class="col-md-2"><label class="form-label small">Số lượng *</label><input type="number" step="0.01" min="0.01" name="so_luong[]" value="10" data-default="10" class="form-control form-control-sm" required></div>
-            <div class="col-md-2"><label class="form-label small">Đơn giá nhập *</label><input type="number" min="0" name="don_gia[]" value="50000" data-default="50000" class="form-control form-control-sm" required></div>
-            <div class="col-md-2"><label class="form-label small">Ngày SX</label><input type="date" name="ngay_sx[]" class="form-control form-control-sm"></div>
-            <div class="col-md-2"><label class="form-label small">Hạn sử dụng *</label><input type="date" name="han_sd[]" class="form-control form-control-sm" required></div>
-            <div class="col-md-1 text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row><i class="bi bi-x"></i></button></div>
+            <div class="col-md-1">
+                <label class="form-label small">SL *</label>
+                <input type="number" step="0.01" min="0.01" name="so_luong[]" value="10" data-default="10" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">Đơn giá nhập *</label>
+                <input type="number" min="0" name="don_gia[]" value="50000" data-default="50000" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small">Ngày SX</label>
+                <input type="date" name="ngay_sx[]" value="{{ today_str }}" data-default="{{ today_str }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-danger">Ngày hết hạn (HSD) *</label>
+                <input type="date" name="han_sd[]" value="{{ default_exp_str }}" data-default="{{ default_exp_str }}" class="form-control form-control-sm border-danger" required>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small">Chọn nhanh</label>
+                <select class="form-select form-select-sm" data-expiry-preset title="Tự tính ngày hết hạn từ Ngày SX">
+                    <option value="">Tùy chỉnh</option>
+                    <option value="7">+7 ngày</option>
+                    <option value="14">+14 ngày</option>
+                    <option value="30" selected>+30 ngày</option>
+                    <option value="90">+90 ngày</option>
+                    <option value="180">+6 tháng</option>
+                </select>
+            </div>
+            <div class="col-md-1 text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-remove-row title="Xóa dòng"><i class="bi bi-x"></i></button>
+            </div>
         </div>
     </div>
-    <div class="text-end"><button class="btn btn-jb" type="submit">Lập phiếu nhập kho</button></div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <small class="text-muted"><i class="bi bi-info-circle"></i> Quy tắc nghiệp vụ: Ngày hết hạn phải lớn hơn Ngày SX và không nhỏ hơn Ngày nhập.</small>
+        <button class="btn btn-jb" type="submit"><i class="bi bi-box-arrow-in-down"></i> Lập phiếu nhập kho</button>
+    </div>
 </form>
 
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light"><tr><th>Mã PN</th><th>Ngày nhập</th><th>Nhà cung cấp</th><th>NV lập</th><th>Số lô</th><th class="text-end">Tổng giá trị</th><th>Trạng thái duyệt</th><th class="text-end">Chi tiết</th></tr></thead>
+            <thead class="table-light">
+                <tr>
+                    <th>Mã PN</th>
+                    <th>Ngày nhập</th>
+                    <th>Nhà cung cấp</th>
+                    <th>NV lập</th>
+                    <th>Số lô</th>
+                    <th>HSD sớm nhất</th>
+                    <th class="text-end">Tổng giá trị</th>
+                    <th>Trạng thái duyệt</th>
+                    <th class="text-end">Chi tiết</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for r in receipts %}
                 <tr>
@@ -47,6 +93,7 @@
                     <td>{{ r.TenNCC }}</td>
                     <td>{{ r.NhanVienNhap }}</td>
                     <td>{{ r.SoLo }} lô</td>
+                    <td class="fw-semibold text-danger">{{ r.HanSuDungSomNhat|d if r.HanSuDungSomNhat else '—' }}</td>
                     <td class="text-end fw-semibold">{{ r.TongGiaTri|vnd }}</td>
                     <td>
                         <span class="badge bg-{{ r.TrangThaiDuyet|badge }}">{{ r.TrangThaiDuyet }}</span>

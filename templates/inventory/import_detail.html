@@ -29,7 +29,16 @@
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="table-responsive">
         <table class="table align-middle mb-0">
-            <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th class="text-end">Số lượng nhập</th><th class="text-end">Đơn giá nhập</th><th class="text-end">Thành tiền</th><th>Ngày SX</th><th>Hạn sử dụng</th></tr></thead>
+            <thead class="table-light">
+                <tr>
+                    <th>Mã lô</th>
+                    <th>Nguyên liệu</th>
+                    <th class="text-end">Số lượng nhập</th>
+                    <th class="text-end">Đơn giá nhập</th>
+                    <th class="text-end">Thành tiền</th>
+                    <th>Ngày SX &amp; Ngày hết hạn (HSD)</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for ct in receipt.ChiTiet %}
                 <tr>
@@ -38,13 +47,29 @@
                     <td class="text-end">{{ ct.SoLuongNhap|num }} {{ ct.DonViTinh }}</td>
                     <td class="text-end">{{ ct.DonGiaNhap|vnd }}</td>
                     <td class="text-end fw-semibold text-danger">{{ ct.ThanhTien|vnd }}</td>
-                    <td>{{ ct.NgaySanXuat|d }}</td>
-                    <td class="fw-semibold">{{ ct.HanSuDung|d }}</td>
+                    <td>
+                        {% if receipt.TrangThaiDuyet == 'Chờ duyệt' %}
+                        <form method="post" action="{{ url_for('inventory.update_import_lot_expiry', pn_id=receipt.MaPhieuNhap, ma_lo=ct.MaLo) }}" class="d-flex flex-wrap align-items-center gap-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="date" name="ngay_sx" value="{{ ct.NgaySanXuat.strftime('%Y-%m-%d') if ct.NgaySanXuat else '' }}" class="form-control form-control-sm" style="width:138px" title="Ngày sản xuất">
+                            <span class="text-muted small">→</span>
+                            <input type="date" name="han_sd" value="{{ ct.HanSuDung.strftime('%Y-%m-%d') if ct.HanSuDung else '' }}" class="form-control form-control-sm border-danger" style="width:138px" title="Ngày hết hạn (HSD)" required>
+                            <button type="submit" class="btn btn-outline-primary btn-sm" title="Lưu ngày hết hạn"><i class="bi bi-save"></i></button>
+                        </form>
+                        {% else %}
+                        <div class="small text-muted">NSX: {{ ct.NgaySanXuat|d }}</div>
+                        <div class="fw-semibold text-danger">HSD: {{ ct.HanSuDung|d }}</div>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
             <tfoot class="table-light">
-                <tr><th colspan="4" class="text-end">Tổng giá trị phiếu nhập:</th><th class="text-end fs-5 text-danger">{{ receipt.TongGiaTri|vnd }}</th><th colspan="2"></th></tr>
+                <tr>
+                    <th colspan="4" class="text-end">Tổng giá trị phiếu nhập:</th>
+                    <th class="text-end fs-5 text-danger">{{ receipt.TongGiaTri|vnd }}</th>
+                    <th></th>
+                </tr>
             </tfoot>
         </table>
     </div>

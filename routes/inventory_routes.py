@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from config import INGREDIENT_GROUPS, LOSS_REASONS, ROLE_MANAGER, ROLE_WAREHOUSE
@@ -16,21 +18,26 @@ inventory_bp = Blueprint("inventory", __name__, url_prefix="/inventory")
 @role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
 def overview():
     ref_date = (request.args.get("ref_date") or "").strip() or None
+    warn_days_raw = (request.args.get("warn_days") or "7").strip()
+    warn_days = int(warn_days_raw) if warn_days_raw.isdigit() and 1 <= int(warn_days_raw) <= 90 else 7
     try:
-        stocks = inventory_model.list_stock_by_ingredient()
-        lots = inventory_model.list_stock_by_lot(only_remaining=False)
+        stocks = inventory_model.list_stock_by_ingredient(ref_date=ref_date, warn_days=warn_days)
+        lots = inventory_model.list_stock_by_lot(only_remaining=False, ref_date=ref_date, warn_days=warn_days)
         low_alerts = inventory_model.list_low_stock_alerts(ref_date=ref_date)
-        expiring_lots = inventory_model.list_expiring_lots(days=7, ref_date=ref_date)
+        expired_lots = inventory_model.list_expired_lots(ref_date=ref_date)
+        expiring_lots = inventory_model.list_expiring_lots(days=warn_days, ref_date=ref_date)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        stocks, lots, low_alerts, expiring_lots = [], [], [], []
+        stocks, lots, low_alerts, expired_lots, expiring_lots = [], [], [], [], []
     return render_template(
         "inventory/overview.html",
         stocks=stocks,
         lots=lots,
         low_alerts=low_alerts,
+        expired_lots=expired_lots,
         expiring_lots=expiring_lots,
         ref_date=ref_date or "",
+        warn_days=warn_days,
     )
 
 
@@ -61,10 +68,12 @@ def ingredients():
 
     try:
         items = inventory_model.list_ingredients()
+        stock_rows = inventory_model.list_stock_by_ingredient()
+        stock_map = {int(s["MaNL"]): s for s in stock_rows}
     except AppDBError as exc:
         flash(exc.message, "danger")
-        items = []
-    return render_template("inventory/ingredients.html", ingredients=items, groups=INGREDIENT_GROUPS)
+        items, stock_map = [], {}
+    return render_template("inventory/ingredients.html", ingredients=items, stock_map=stock_map, groups=INGREDIENT_GROUPS)
 
 
 @inventory_bp.route("/ingredients/<int:nl_id>/update", methods=["POST"])
@@ -245,12 +254,28 @@ def imports():
     except AppDBError as exc:
         flash(exc.message, "danger")
         receipts, suppliers, ingredients = [], [], []
+    today = date.today()
     return render_template(
         "inventory/imports.html",
         receipts=receipts,
         suppliers=suppliers,
         ingredients=ingredients,
+        today_str=today.isoformat(),
+        default_exp_str=(today + timedelta(days=30)).isoformat(),
     )
+
+
+@inventory_bp.route("/imports/<int:pn_id>/lots/<int:ma_lo>/expiry", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def update_import_lot_expiry(pn_id: int, ma_lo: int):
+    ngay_sx = (request.form.get("ngay_sx") or "").strip() or None
+    han_sd = (request.form.get("han_sd") or "").strip()
+    try:
+        inventory_model.update_import_lot_dates(pn_id, ma_lo, ngay_sx, han_sd)
+        flash(f"Đã cập nhật ngày hết hạn cho lô #{ma_lo}.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.import_detail", pn_id=pn_id))
 
 
 @inventory_bp.route("/imports/<int:pn_id>")
