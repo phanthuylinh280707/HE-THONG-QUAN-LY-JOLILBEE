@@ -1,0 +1,177 @@
+"""Mô-đun xử lý nhập mã / chọn khuyến mãi theo hạn mức đơn hàng và đổi điểm theo hạng thành viên."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+# Gói đổi điểm theo hạng mức thành viên (100 điểm = 10.000 đ)
+# Mỗi hạng mở khóa các gói đổi điểm tương ứng bên cạnh ưu đãi % tự động của hạng.
+TIER_REDEMPTION_TIERS: list[dict[str, Any]] = [
+    {"tier": "Thường", "min_tier_points": 0, "max_redeem_points": 100, "perk_desc": "Tích điểm 1.000đ = 1 điểm; đổi tối đa 100 điểm/đơn"},
+    {"tier": "Bạc", "min_tier_points": 500, "max_redeem_points": 200, "perk_desc": "Giảm tự động 3% mọi đơn + đổi tối đa 200 điểm/đơn"},
+    {"tier": "Vàng", "min_tier_points": 1500, "max_redeem_points": 500, "perk_desc": "Giảm tự động 5% mọi đơn + đổi tối đa 500 điểm/đơn"},
+    {"tier": "Bạch Kim", "min_tier_points": 3000, "max_redeem_points": 1000, "perk_desc": "Giảm tự động 10% mọi đơn + đổi tối đa 1.000 điểm/đơn"},
+]
+
+POINT_REDEMPTION_PACKAGES: list[dict[str, Any]] = [
+    {"points": 100, "discount": 10000, "min_tier": "Thường", "min_tier_points": 0, "label": "Đổi 100 điểm → Giảm 10.000 đ (Từ hạng Thường)"},
+    {"points": 200, "discount": 20000, "min_tier": "Bạc", "min_tier_points": 500, "label": "Đổi 200 điểm → Giảm 20.000 đ (Từ hạng Bạc)"},
+    {"points": 500, "discount": 50000, "min_tier": "Vàng", "min_tier_points": 1500, "label": "Đổi 500 điểm → Giảm 50.000 đ (Từ hạng Vàng)"},
+    {"points": 1000, "discount": 100000, "min_tier": "Bạch Kim", "min_tier_points": 3000, "label": "Đổi 1.000 điểm → Giảm 100.000 đ (Hạng Bạch Kim)"},
+]
+
+
+def promo_code_for(ma_km: int) -> str:
+    """Sinh mã khuyến mãi chuẩn dạng KM1, KM2... gắn trực tiếp với KHUYENMAI.MaKM."""
+    return f"KM{int(ma_km)}"
+
+
+def evaluate_invoice_promotions(
+    promos: list[dict[str, Any]],
+    subtotal: int,
+    today: date | None = None,
+) -> list[dict[str, Any]]:
+    """Đánh giá danh sách khuyến mãi hóa đơn theo hạn mức đơn và ngày hiệu lực."""
+    ref_day = today or date.today()
+    result: list[dict[str, Any]] = []
+    for km in promos:
+        ma_km = int(km["MaKM"])
+        min_val = int(km.get("GiaTriDonToiThieu") or 0)
+        start_d = km.get("NgayBatDau")
+        end_d = km.get("NgayKetThuc")
+
+        in_date = True
+        if isinstance(start_d, date) and isinstance(end_d, date):
+            in_date = start_d <= ref_day <= end_d
+
+        status_ok = km.get("TrangThai") != "Đã kết thúc"
+        enough_amount = subtotal >= min_val
+        eligible = in_date and status_ok and enough_amount
+
+        unit = km.get("DonViUuDai")
+        rate = float(km.get("MucUuDai") or 0)
+        if unit == "%":
+            discount = round(subtotal * rate / 100)
+        elif unit == "VNĐ":
+            discount = int(round(rate))
+        else:
+            discount = 0
+        discount = min(discount, subtotal)
+
+        if not in_date or not status_ok:
+            reason = "Chương trình chưa bắt đầu hoặc đã hết hạn."
+        elif not enough_amount:
+            missing = min_val - subtotal
+            reason = f"Cần mua thêm {missing:,} đ để đạt hạn mức tối thiểu.".replace(",", ".")
+        else:
+            reason = "Đủ điều kiện áp dụng ngay"
+
+        item = dict(km)
+        item["MaCode"] = promo_code_for(ma_km)
+        item["Eligible"] = eligible
+        item["EstimatedDiscount"] = discount if eligible else 0
+        item["Reason"] = reason
+        result.append(item)
+    return result
+
+
+def resolve_promo_by_code_or_id(
+    promos: list[dict[str, Any]],
+    promo_code: str | None = None,
+    ma_km_raw: str | None = None,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Tìm khuyến mãi theo mã nhập tay (VD: KM1, 1, hoặc từ khóa tên KM) hoặc MaKM đã chọn."""
+    code = (promo_code or "").strip().upper()
+    if code:
+        # Khớp chuẩn KM<id> hoặc số <id>
+        numeric = code[2:] if code.startswith("KM") and code[2:].isdigit() else (code if code.isdigit() else None)
+        for km in promos:
+            if numeric and int(km["MaKM"]) == int(numeric):
+                return km, None
+            if code in (km.get("TenKM") or "").upper():
+                return km, None
+        return None, f"Không tìm thấy mã khuyến mãi '{promo_code.strip()}'."
+
+    if ma_km_raw and str(ma_km_raw).strip().isdigit():
+        target_id = int(str(ma_km_raw).strip())
+        for km in promos:
+            if int(km["MaKM"]) == target_id:
+                return km, None
+        return None, "Chương trình khuyến mãi đã chọn không tồn tại."
+
+    return None, None
+
+
+def available_redemption_packages(
+    tier_min_points: int,
+    current_points: int,
+    card_active: bool = True,
+) -> list[dict[str, Any]]:
+    """Trả về danh sách gói đổi điểm kèm trạng thái mở khóa theo hạng thành viên & số dư điểm."""
+    packages: list[dict[str, Any]] = []
+    for pkg in POINT_REDEMPTION_PACKAGES:
+        unlocked_by_tier = card_active and (tier_min_points >= pkg["min_tier_points"])
+        enough_points = card_active and (current_points >= pkg["points"])
+        eligible = unlocked_by_tier and enough_points
+        if not card_active:
+            reason = "Cần thẻ thành viên đang hoạt động"
+        elif not unlocked_by_tier:
+            reason = f"Dành cho hạng {pkg['min_tier']} trở lên"
+        elif not enough_points:
+            reason = f"Cần tối thiểu {pkg['points']} điểm"
+        else:
+            reason = "Có thể đổi ngay"
+
+        item = dict(pkg)
+        item["Eligible"] = eligible
+        item["Reason"] = reason
+        packages.append(item)
+    return packages
+
+
+def validate_redemption_request(
+    redeem_points: int,
+    tier_min_points: int,
+    current_points: int,
+    card_active: bool,
+) -> tuple[int, str | None]:
+    """Xác thực số điểm đổi ưu đãi ở phía server, trả về (tiền_giảm_VNĐ, thông_báo_lỗi)."""
+    if redeem_points <= 0:
+        return 0, None
+    if not card_active:
+        return 0, "Khách hàng chưa có thẻ thành viên đang hoạt động để đổi điểm."
+
+    pkg = next((p for p in POINT_REDEMPTION_PACKAGES if p["points"] == redeem_points), None)
+    if not pkg:
+        return 0, "Gói đổi điểm không hợp lệ."
+    if tier_min_points < pkg["min_tier_points"]:
+        return 0, f"Gói đổi {redeem_points} điểm chỉ áp dụng cho hạng {pkg['min_tier']} trở lên."
+    if current_points < redeem_points:
+        return 0, f"Số điểm hiện có ({current_points} điểm) không đủ để đổi gói {redeem_points} điểm."
+    return int(pkg["discount"]), None
+
+
+def calculate_checkout_pricing(
+    subtotal: int,
+    promo_discount: int = 0,
+    member_rate_pct: float = 0.0,
+    redeem_discount: int = 0,
+    delivery_fee: int = 0,
+) -> dict[str, int]:
+    """Tính chi tiết tạm tính khớp chính xác với công thức sp_LapHoaDon + đổi điểm."""
+    giam_km = max(0, min(int(promo_discount), int(subtotal)))
+    giam_hang = round((int(subtotal) - giam_km) * float(member_rate_pct or 0) / 100)
+    remaining_for_redeem = max(0, int(subtotal) - giam_km - giam_hang)
+    giam_diem = max(0, min(int(redeem_discount), remaining_for_redeem))
+    tong_giam = giam_km + giam_hang + giam_diem
+    payable = max(0, int(subtotal) - tong_giam + int(delivery_fee))
+    return {
+        "TongTienHang": int(subtotal),
+        "GiamKhuyenMai": giam_km,
+        "GiamHangThanhVien": giam_hang,
+        "GiamDoiDiem": giam_diem,
+        "TongGiamGia": tong_giam,
+        "PhiGiaoHang": int(delivery_fee),
+        "TongThanhToan": payable,
+    }

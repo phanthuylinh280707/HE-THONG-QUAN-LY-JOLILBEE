@@ -288,7 +288,8 @@ def get_order_detail(ma_don_hang: int) -> dict[str, Any] | None:
                kd.TenKenh, kd.LaDoiTac,
                nv.HoTen AS NhanVienTiepNhan,
                kh.HoTen AS TenKhachHang, kh.SoDienThoai AS SDTKhach,
-               h.TenHang, h.TyLeUuDai
+               t.MaThe, t.DiemTichLuy, t.TrangThai AS TrangThaiThe,
+               h.TenHang, h.TyLeUuDai, h.DiemToiThieu AS HangDiemToiThieu
         FROM DONHANG dh
         JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
         JOIN NHANVIEN nv    ON nv.MaNhanVien = dh.MaNhanVien

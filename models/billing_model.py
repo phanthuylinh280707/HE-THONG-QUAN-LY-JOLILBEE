@@ -153,3 +153,72 @@ def update_payment_status(ma_thanh_toan: int, trang_thai_moi: str) -> None:
         "UPDATE THANHTOAN SET TrangThai = ? WHERE MaThanhToan = ?",
         (trang_thai_moi, ma_thanh_toan),
     )
+
+
+def apply_member_point_redemption(
+    ma_hoa_don: int,
+    ma_the: int,
+    redeem_points: int,
+    discount_vnd: int,
+) -> int:
+    """Áp dụng đổi điểm ưu đãi lên hóa đơn vừa lập trong 1 transaction:
+    - Trừ DiemTichLuy trên THETHANHVIEN và ghi LICHSU_DIEM (LyDo = N'Đổi ưu đãi')
+    - Cộng thêm tiền giảm vào HOADON.TienGiamGia và giảm tương ứng THANHTOAN.SoTien
+    (Bảo đảm ràng buộc TienGiamGia <= TongTienHang và THANHTOAN.SoTien > 0).
+    Trả về số tiền thực tế đã giảm (VNĐ).
+    """
+    if redeem_points <= 0 or discount_vnd <= 0:
+        return 0
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT DiemTichLuy, TrangThai FROM THETHANHVIEN WHERE MaThe = ?",
+            (ma_the,),
+        )
+        card = cur.fetchone()
+        if not card or card[1] != "Đang hoạt động":
+            raise AppDBError("Thẻ thành viên không hợp lệ hoặc không hoạt động.")
+        if int(card[0]) < redeem_points:
+            raise AppDBError("Số điểm tích lũy không đủ để đổi ưu đãi.")
+
+        cur.execute(
+            "SELECT TongTienHang, TienGiamGia, PhiGiaoHang FROM HOADON WHERE MaHoaDon = ?",
+            (ma_hoa_don,),
+        )
+        hd = cur.fetchone()
+        if not hd:
+            raise AppDBError("Không tìm thấy hóa đơn để áp dụng đổi điểm.")
+
+        tong_hang = int(hd[0])
+        giam_hien_tai = int(hd[1])
+        phi_giao = int(hd[2])
+
+        # Giữ TienGiamGia <= TongTienHang và tổng thanh toán tối thiểu 1.000đ (CK_THANHTOAN_SoTien > 0)
+        max_by_goods = max(0, tong_hang - giam_hien_tai)
+        current_payable = tong_hang - giam_hien_tai + phi_giao
+        max_by_payable = max(0, current_payable - 1000)
+        applied = min(int(discount_vnd), max_by_goods, max_by_payable)
+        if applied <= 0:
+            return 0
+
+        cur.execute(
+            "UPDATE THETHANHVIEN SET DiemTichLuy = DiemTichLuy - ? WHERE MaThe = ?",
+            (redeem_points, ma_the),
+        )
+        cur.execute(
+            """
+            INSERT INTO LICHSU_DIEM (MaThe, MaHoaDon, SoDiem, LyDo)
+            VALUES (?, ?, ?, N'Đổi ưu đãi')
+            """,
+            (ma_the, ma_hoa_don, -int(redeem_points)),
+        )
+        cur.execute(
+            "UPDATE HOADON SET TienGiamGia = TienGiamGia + ? WHERE MaHoaDon = ?",
+            (applied, ma_hoa_don),
+        )
+        new_payable = current_payable - applied
+        cur.execute(
+            "UPDATE THANHTOAN SET SoTien = ? WHERE MaHoaDon = ?",
+            (new_payable, ma_hoa_don),
+        )
+        return applied

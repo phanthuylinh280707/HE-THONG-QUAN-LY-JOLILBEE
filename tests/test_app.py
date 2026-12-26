@@ -378,6 +378,7 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertIsNone(validate_card_metadata("NGUYEN VAN A", "4589"))
         self.assertIsNotNone(validate_card_metadata("NGUYEN VAN A", "12"))
 
+    @patch("models.menu_model.list_invoice_promotions", return_value=[])
     @patch("models.billing_model.create_invoice_via_sp", return_value=99)
     @patch("models.auth_model.get_default_online_cashier_id", return_value=2)
     @patch("models.order_model.get_order_detail")
@@ -385,7 +386,7 @@ class JollibeeWebTests(unittest.TestCase):
     @patch("models.order_model.get_channel_id_by_name", return_value=2)
     @patch("models.order_model.next_takeaway_number", return_value=108)
     def test_online_checkout_and_payment_confirm_flow(
-        self, _m_takeaway, _m_channel, mock_create_order, mock_order_detail, _m_cashier, mock_create_inv
+        self, _m_takeaway, _m_channel, mock_create_order, mock_order_detail, _m_cashier, mock_create_inv, _m_promos
     ) -> None:
         mock_order_detail.return_value = {
             "MaDonHang": 55,
@@ -542,6 +543,153 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(classify_expiry_status(5, 7)["code"], "warning")
         self.assertEqual(classify_expiry_status(15, 7)["code"], "safe")
         self.assertEqual(classify_expiry_status(None, 7)["code"], "none")
+
+    # --- 10. Nhập / chọn khuyến mãi trực tiếp & đổi điểm theo hạng thành viên ---
+
+    def test_promo_helpers_and_tier_redemption_rules(self) -> None:
+        from utils.promo import (
+            available_redemption_packages,
+            calculate_checkout_pricing,
+            evaluate_invoice_promotions,
+            resolve_promo_by_code_or_id,
+            validate_redemption_request,
+        )
+
+        raw = [
+            {
+                "MaKM": 1,
+                "TenKM": "Giảm 15% cho hóa đơn từ 100.000đ",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "NgayBatDau": date(2026, 11, 1),
+                "NgayKetThuc": date(2026, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            },
+            {
+                "MaKM": 2,
+                "TenKM": "Giảm 10.000đ cho hóa đơn từ 150.000đ",
+                "MucUuDai": 10000,
+                "DonViUuDai": "VNĐ",
+                "GiaTriDonToiThieu": 150000,
+                "NgayBatDau": date(2026, 11, 15),
+                "NgayKetThuc": date(2026, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            },
+        ]
+        ev = evaluate_invoice_promotions(raw, 120000, today=date(2026, 12, 26))
+        self.assertTrue(ev[0]["Eligible"])
+        self.assertEqual(ev[0]["EstimatedDiscount"], 18000)
+        self.assertFalse(ev[1]["Eligible"])
+
+        found, err = resolve_promo_by_code_or_id(ev, promo_code="km1")
+        self.assertIsNone(err)
+        self.assertEqual(found["MaKM"], 1)
+
+        # Hạng Vàng (DiemToiThieu=1500) có 1915 điểm: đổi được 500 điểm, không đổi được 1000 điểm (Bạch Kim)
+        pkgs = available_redemption_packages(1500, 1915, card_active=True)
+        by_pts = {p["points"]: p["Eligible"] for p in pkgs}
+        self.assertTrue(by_pts[100])
+        self.assertTrue(by_pts[200])
+        self.assertTrue(by_pts[500])
+        self.assertFalse(by_pts[1000])
+
+        disc, err_ok = validate_redemption_request(500, 1500, 1915, True)
+        self.assertIsNone(err_ok)
+        self.assertEqual(disc, 50000)
+        _, err_bad = validate_redemption_request(1000, 1500, 1915, True)
+        self.assertIsNotNone(err_bad)
+
+        pricing = calculate_checkout_pricing(200000, promo_discount=30000, member_rate_pct=5.0, redeem_discount=50000, delivery_fee=15000)
+        self.assertEqual(pricing["GiamKhuyenMai"], 30000)
+        self.assertEqual(pricing["GiamHangThanhVien"], 8500)
+        self.assertEqual(pricing["GiamDoiDiem"], 50000)
+        self.assertEqual(pricing["TongThanhToan"], 126500)
+
+    @patch(
+        "models.menu_model.list_invoice_promotions",
+        return_value=[
+            {
+                "MaKM": 1,
+                "TenKM": "Giảm 15% đơn từ 100.000đ",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "NgayBatDau": date(2026, 1, 1),
+                "NgayKetThuc": date(2027, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            }
+        ],
+    )
+    @patch(
+        "models.customer_model.find_customer_by_phone",
+        return_value={
+            "MaKhachHang": 1,
+            "HoTen": "Nguyễn Thị Ngọc Huyền",
+            "SoDienThoai": "0888717607",
+            "TrangThaiThe": "Đang hoạt động",
+            "TenHang": "Vàng",
+            "DiemToiThieu": 1500,
+            "TyLeUuDai": 5,
+            "DiemTichLuy": 1915,
+        },
+    )
+    def test_api_member_promo_preview_and_confirm_with_promo_redeem(self, _m_kh, _m_promos) -> None:
+        res = self.client.get("/api/member-promo-preview?phone=0888717607&subtotal=200000&promo_code=KM1&redeem_points=500")
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertEqual(data["member"]["TenHang"], "Vàng")
+        self.assertEqual(data["selected_ma_km"], 1)
+        self.assertEqual(data["pricing"]["GiamKhuyenMai"], 30000)
+        self.assertEqual(data["pricing"]["GiamHangThanhVien"], 8500)
+        self.assertEqual(data["pricing"]["GiamDoiDiem"], 50000)
+        self.assertEqual(data["pricing"]["TongThanhToan"], 111500)
+
+    @patch("models.billing_model.apply_member_point_redemption", return_value=50000)
+    @patch("models.billing_model.create_invoice_via_sp", return_value=120)
+    @patch("models.auth_model.get_default_online_cashier_id", return_value=2)
+    @patch(
+        "models.menu_model.list_invoice_promotions",
+        return_value=[
+            {
+                "MaKM": 1,
+                "TenKM": "Giảm 15% đơn từ 100.000đ",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "NgayBatDau": date(2026, 1, 1),
+                "NgayKetThuc": date(2027, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            }
+        ],
+    )
+    @patch("models.order_model.get_order_detail")
+    def test_confirm_payment_applies_promo_code_and_tier_redemption(
+        self, mock_detail, _m_promos, _m_cashier, mock_inv, mock_redeem
+    ) -> None:
+        mock_detail.return_value = {
+            "MaDonHang": 77,
+            "TamTinh": 200000,
+            "MaThe": 1,
+            "TrangThaiThe": "Đang hoạt động",
+            "TenHang": "Vàng",
+            "TyLeUuDai": 5,
+            "HangDiemToiThieu": 1500,
+            "DiemTichLuy": 1915,
+            "GiaoHang": None,
+            "HoaDon": None,
+        }
+        with self.client.session_transaction() as sess:
+            sess["recent_orders"] = {"77": {"method": "Tiền mặt"}}
+
+        res = self.client.post(
+            "/orders/77/pay/confirm",
+            data={"phuong_thuc_tt": "Tiền mặt", "promo_code": "KM1", "redeem_points": "500"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_inv.assert_called_once()
+        self.assertEqual(mock_inv.call_args.kwargs["ma_km"], 1)
+        mock_redeem.assert_called_once_with(ma_hoa_don=120, ma_the=1, redeem_points=500, discount_vnd=50000)
 
 
 if __name__ == "__main__":
