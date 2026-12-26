@@ -11,29 +11,119 @@ from utils.db import AppDBError, db_cursor, execute_insert_identity, execute_wri
 # --- Tồn kho & Cảnh báo ---
 
 
-def list_stock_by_ingredient() -> list[dict[str, Any]]:
-    return query_all(
+def classify_expiry_status(days_left: int | None, warn_days: int = 7) -> dict[str, str]:
+    """Phân loại điều kiện hạn sử dụng thành 4 mức cảnh báo trực quan."""
+    if days_left is None:
+        return {"code": "none", "label": "Chưa có lô tồn", "badge": "secondary", "row_class": ""}
+    if days_left < 0:
+        return {
+            "code": "expired",
+            "label": f"Đã hết hạn ({abs(days_left)} ngày)",
+            "badge": "danger",
+            "row_class": "table-danger",
+        }
+    if days_left == 0:
+        return {
+            "code": "urgent",
+            "label": "Hết hạn hôm nay",
+            "badge": "danger",
+            "row_class": "table-danger",
+        }
+    if days_left <= 3:
+        return {
+            "code": "urgent",
+            "label": f"Khẩn cấp (còn {days_left} ngày)",
+            "badge": "danger",
+            "row_class": "table-warning",
+        }
+    if days_left <= warn_days:
+        return {
+            "code": "warning",
+            "label": f"Sắp hết hạn (còn {days_left} ngày)",
+            "badge": "warning text-dark",
+            "row_class": "table-warning",
+        }
+    return {
+        "code": "safe",
+        "label": f"Còn hạn ({days_left} ngày)",
+        "badge": "success",
+        "row_class": "",
+    }
+
+
+def list_stock_by_ingredient(ref_date: str | None = None, warn_days: int = 7) -> list[dict[str, Any]]:
+    rows = query_all(
         """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
         SELECT v.MaNL, v.TenNL, nl.NhomNL, v.DonViTinh, v.TonToiThieu, v.TonKho,
-               nl.GhiChuBaoQuan
+               nl.GhiChuBaoQuan,
+               (SELECT MIN(lo.HanSuDung)
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0) AS HanSuDungGanNhat,
+               (SELECT DATEDIFF(DAY, @Ngay, MIN(lo.HanSuDung))
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0) AS SoNgayConLai,
+               (SELECT COUNT(*)
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung < @Ngay) AS SoLoHetHan,
+               (SELECT COUNT(*)
+                FROM vw_TonKhoTheoLo lo
+                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0
+                  AND lo.HanSuDung >= @Ngay AND lo.HanSuDung <= DATEADD(DAY, ?, @Ngay)) AS SoLoSapHetHan
         FROM vw_TonKhoNguyenLieu v
         JOIN NGUYENLIEU nl ON nl.MaNL = v.MaNL
-        ORDER BY CASE WHEN v.TonKho < v.TonToiThieu THEN 0 ELSE 1 END, v.TenNL
-        """
+        ORDER BY
+            CASE WHEN (SELECT COUNT(*) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung < @Ngay) > 0 THEN 0
+                 WHEN (SELECT COUNT(*) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay AND lo.HanSuDung <= DATEADD(DAY, ?, @Ngay)) > 0 THEN 1
+                 WHEN v.TonKho < v.TonToiThieu THEN 2
+                 ELSE 3 END,
+            v.TenNL
+        """,
+        (ref_date, warn_days, warn_days),
     )
+    for r in rows:
+        days_val = int(r["SoNgayConLai"]) if r.get("SoNgayConLai") is not None else None
+        r["ExpiryInfo"] = classify_expiry_status(days_val, warn_days=warn_days)
+    return rows
 
 
-def list_stock_by_lot(only_remaining: bool = False) -> list[dict[str, Any]]:
+def list_stock_by_lot(
+    only_remaining: bool = False,
+    ref_date: str | None = None,
+    warn_days: int = 7,
+) -> list[dict[str, Any]]:
     where = "WHERE v.ConLai > 0" if only_remaining else ""
-    return query_all(
+    rows = query_all(
         f"""
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
         SELECT v.MaLo, v.MaNL, v.TenNL, v.DonViTinh, v.HanSuDung,
                v.SoLuongNhap, v.DaXuat, v.HaoHut, v.ConLai,
-               DATEDIFF(DAY, CAST(GETDATE() AS DATE), v.HanSuDung) AS SoNgayConLai
+               DATEDIFF(DAY, @Ngay, v.HanSuDung) AS SoNgayConLai
         FROM vw_TonKhoTheoLo v
         {where}
         ORDER BY v.HanSuDung ASC, v.MaLo ASC
+        """,
+        (ref_date,),
+    )
+    for r in rows:
+        days_val = int(r["SoNgayConLai"]) if r.get("SoNgayConLai") is not None else None
+        r["ExpiryInfo"] = classify_expiry_status(days_val, warn_days=warn_days)
+    return rows
+
+
+def list_expired_lots(ref_date: str | None = None) -> list[dict[str, Any]]:
+    """Cảnh báo các lô nguyên liệu ĐÃ HẾT HẠN nhưng vẫn còn tồn kho (ConLai > 0)."""
+    return query_all(
         """
+        DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
+        SELECT v.MaLo, v.MaNL, v.TenNL, v.DonViTinh, v.HanSuDung, v.ConLai,
+               DATEDIFF(DAY, v.HanSuDung, @Ngay) AS SoNgayQuaHan
+        FROM vw_TonKhoTheoLo v
+        WHERE v.ConLai > 0
+          AND v.HanSuDung < @Ngay
+        ORDER BY v.HanSuDung ASC, v.MaLo ASC
+        """,
+        (ref_date,),
     )
 
 
@@ -424,10 +514,30 @@ def create_export_receipt(
     nguoi_nhan: str | None,
     items: list[tuple[int, float]],
 ) -> int:
-    """Lập phiếu xuất kho theo lô — trigger trg_CT_PHIEUXUATKHO_KiemTraTon tự chặn lô chưa duyệt/vượt tồn."""
+    """Lập phiếu xuất kho theo lô — chặn lô đã hết hạn & trigger tự chặn lô chưa duyệt/vượt tồn."""
     if not items:
         raise AppDBError("Phiếu xuất kho phải có ít nhất một lô nguyên liệu.")
     with db_cursor(commit=True) as cur:
+        # Kiểm tra điều kiện hạn sử dụng của từng lô trước khi xuất
+        for ma_lo, _so_luong in items:
+            cur.execute(
+                """
+                SELECT lo.HanSuDung, nl.TenNL
+                FROM CT_PHIEUNHAPKHO lo
+                JOIN NGUYENLIEU nl ON nl.MaNL = lo.MaNL
+                WHERE lo.MaLo = ?
+                """,
+                (int(ma_lo),),
+            )
+            lot_row = cur.fetchone()
+            if lot_row and lot_row[0] is not None:
+                hsd = lot_row[0].date() if isinstance(lot_row[0], datetime) else lot_row[0]
+                if hsd < date.today():
+                    raise AppDBError(
+                        f"Lô #{ma_lo} ({lot_row[1]}) đã hết hạn sử dụng ({hsd.strftime('%d/%m/%Y')}), "
+                        "không được xuất kho! Vui lòng chuyển sang mục Ghi nhận hao hụt (Quá hạn)."
+                    )
+
         cur.execute(
             """
             INSERT INTO PHIEUXUATKHO (LyDoXuat, MaNhanVienKho, NguoiNhan, TrangThai)

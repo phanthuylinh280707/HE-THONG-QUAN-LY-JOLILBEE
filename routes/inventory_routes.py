@@ -18,21 +18,26 @@ inventory_bp = Blueprint("inventory", __name__, url_prefix="/inventory")
 @role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
 def overview():
     ref_date = (request.args.get("ref_date") or "").strip() or None
+    warn_days_raw = (request.args.get("warn_days") or "7").strip()
+    warn_days = int(warn_days_raw) if warn_days_raw.isdigit() and 1 <= int(warn_days_raw) <= 90 else 7
     try:
-        stocks = inventory_model.list_stock_by_ingredient()
-        lots = inventory_model.list_stock_by_lot(only_remaining=False)
+        stocks = inventory_model.list_stock_by_ingredient(ref_date=ref_date, warn_days=warn_days)
+        lots = inventory_model.list_stock_by_lot(only_remaining=False, ref_date=ref_date, warn_days=warn_days)
         low_alerts = inventory_model.list_low_stock_alerts(ref_date=ref_date)
-        expiring_lots = inventory_model.list_expiring_lots(days=7, ref_date=ref_date)
+        expired_lots = inventory_model.list_expired_lots(ref_date=ref_date)
+        expiring_lots = inventory_model.list_expiring_lots(days=warn_days, ref_date=ref_date)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        stocks, lots, low_alerts, expiring_lots = [], [], [], []
+        stocks, lots, low_alerts, expired_lots, expiring_lots = [], [], [], [], []
     return render_template(
         "inventory/overview.html",
         stocks=stocks,
         lots=lots,
         low_alerts=low_alerts,
+        expired_lots=expired_lots,
         expiring_lots=expiring_lots,
         ref_date=ref_date or "",
+        warn_days=warn_days,
     )
 
 

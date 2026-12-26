@@ -533,6 +533,16 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(res.status_code, 302)
         mock_update_dates.assert_called_once_with(5, 12, "2026-12-26", "2027-01-25")
 
+    def test_expiry_classification_levels(self) -> None:
+        from models.inventory_model import classify_expiry_status
+
+        self.assertEqual(classify_expiry_status(-2, 7)["code"], "expired")
+        self.assertEqual(classify_expiry_status(0, 7)["code"], "urgent")
+        self.assertEqual(classify_expiry_status(3, 7)["code"], "urgent")
+        self.assertEqual(classify_expiry_status(5, 7)["code"], "warning")
+        self.assertEqual(classify_expiry_status(15, 7)["code"], "safe")
+        self.assertEqual(classify_expiry_status(None, 7)["code"], "none")
+
 
 if __name__ == "__main__":
     unittest.main()

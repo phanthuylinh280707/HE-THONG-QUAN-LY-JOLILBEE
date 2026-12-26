@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Tổng quan Kho &amp; Cảnh báo — {{ STORE_NAME }}{% endblock %}
+{% block title %}Tổng quan Kho &amp; Cảnh báo Hạn sử dụng — {{ STORE_NAME }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-        <h2 class="fw-bold mb-0"><i class="bi bi-box-seam text-danger"></i> Tổng quan Tồn kho &amp; Cảnh báo</h2>
-        <div class="text-muted small">Tính trực tiếp từ <code>vw_TonKhoNguyenLieu</code> và <code>vw_TonKhoTheoLo</code> (chỉ tính lô thuộc phiếu đã duyệt &amp; còn hạn)</div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-box-seam text-danger"></i> Tổng quan Tồn kho &amp; Cảnh báo Hạn sử dụng</h2>
+        <div class="text-muted small">Tính trực tiếp từ <code>vw_TonKhoNguyenLieu</code> và <code>vw_TonKhoTheoLo</code> (tự động phân loại: Đã hết hạn · Khẩn cấp ≤ 3 ngày · Sắp hết hạn · An toàn)</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a href="{{ url_for('inventory.imports') }}" class="btn btn-jb btn-sm"><i class="bi bi-box-arrow-in-down"></i> Nhập kho</a>
@@ -13,7 +13,25 @@
     </div>
 </div>
 
-<!-- Chọn ngày mốc đối chiếu cảnh báo (hữu ích khi kiểm thử dữ liệu mẫu 25/11/2026) -->
+{% if expired_lots or expiring_lots %}
+<div class="alert {{ 'alert-danger' if expired_lots else 'alert-warning' }} border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <i class="bi bi-bell-fill"></i>
+        <strong>Cảnh báo hạn sử dụng kho:</strong>
+        {% if expired_lots %}
+            Có <strong class="text-danger">{{ expired_lots|length }} lô nguyên liệu ĐÃ HẾT HẠN</strong> (bị chặn xuất kho, cần ghi nhận hao hụt ngay).
+        {% endif %}
+        {% if expiring_lots %}
+            Có <strong>{{ expiring_lots|length }} lô sắp hết hạn</strong> trong vòng {{ warn_days }} ngày tới.
+        {% endif %}
+    </div>
+    {% if expired_lots %}
+    <a href="{{ url_for('inventory.losses') }}" class="btn btn-danger btn-sm"><i class="bi bi-trash3"></i> Xử lý hao hụt quá hạn</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Bộ lọc ngày mốc & ngưỡng số ngày cảnh báo -->
 <form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
     <div class="row g-2 align-items-end">
         <div class="col-md-4">
@@ -21,19 +39,53 @@
             <input type="date" name="ref_date" value="{{ ref_date }}" class="form-control form-control-sm">
         </div>
         <div class="col-md-3">
-            <button type="submit" class="btn btn-jb btn-sm">Cập nhật cảnh báo</button>
-            <a href="{{ url_for('inventory.overview') }}" class="btn btn-outline-secondary btn-sm">Hôm nay</a>
+            <label class="form-label small fw-semibold">Ngưỡng cảnh báo sắp hết hạn</label>
+            <select name="warn_days" class="form-select form-select-sm">
+                {% for d in [3, 7, 14, 30] %}
+                    <option value="{{ d }}" {% if warn_days == d %}selected{% endif %}>Trước {{ d }} ngày</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-5 d-flex gap-2">
+            <button type="submit" class="btn btn-jb btn-sm"><i class="bi bi-funnel"></i> Cập nhật cảnh báo</button>
+            <a href="{{ url_for('inventory.overview') }}" class="btn btn-outline-secondary btn-sm">Mặc định (Hôm nay / 7 ngày)</a>
         </div>
     </div>
 </form>
 
+<!-- Cảnh báo Lô ĐÃ HẾT HẠN (nếu có) -->
+{% if expired_lots %}
+<div class="card border-danger shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-x-octagon-fill"></i> CẢNH BÁO KHẨN: Lô nguyên liệu ĐÃ HẾT HẠN còn tồn kho ({{ expired_lots|length }})</span>
+        <a href="{{ url_for('inventory.losses') }}" class="btn btn-light btn-sm text-danger fw-bold">Ghi nhận hao hụt</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>Hạn sử dụng</th><th class="text-end">Tồn quá hạn</th><th class="text-end">Quá hạn</th></tr></thead>
+            <tbody>
+                {% for ex in expired_lots %}
+                <tr class="table-danger">
+                    <td class="fw-bold">#{{ ex.MaLo }}</td>
+                    <td class="fw-semibold">{{ ex.TenNL }}</td>
+                    <td class="fw-bold text-danger">{{ ex.HanSuDung|d }}</td>
+                    <td class="text-end fw-bold">{{ ex.ConLai|num }} {{ ex.DonViTinh }}</td>
+                    <td class="text-end"><span class="badge bg-danger">Quá {{ ex.SoNgayQuaHan }} ngày</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
 <!-- Cảnh báo tồn thấp & sắp hết hạn -->
 <div class="row g-3 mb-4">
     <div class="col-lg-6">
-        <div class="card border-danger border-opacity-50 shadow-sm rounded-4 h-100">
+        <div class="card border-danger border-opacity-50 shadow-sm rounded-4 h-100 overflow-hidden">
             <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-exclamation-octagon"></i> Cảnh báo tồn dưới mức tối thiểu ({{ low_alerts|length }})</div>
             <div class="table-responsive">
-                <table class="table table-sm mb-0">
+                <table class="table table-sm mb-0 small">
                     <thead class="table-light"><tr><th>Nguyên liệu</th><th class="text-end">Tồn tối thiểu</th><th class="text-end">Tồn hiện tại</th></tr></thead>
                     <tbody>
                         {% for a in low_alerts %}
@@ -52,22 +104,30 @@
     </div>
 
     <div class="col-lg-6">
-        <div class="card border-warning shadow-sm rounded-4 h-100">
-            <div class="card-header bg-warning text-dark fw-bold"><i class="bi bi-hourglass-split"></i> Cảnh báo lô sắp hết hạn trong 7 ngày ({{ expiring_lots|length }})</div>
+        <div class="card border-warning shadow-sm rounded-4 h-100 overflow-hidden">
+            <div class="card-header bg-warning text-dark fw-bold"><i class="bi bi-hourglass-split"></i> Cảnh báo lô sắp hết hạn trong {{ warn_days }} ngày ({{ expiring_lots|length }})</div>
             <div class="table-responsive">
-                <table class="table table-sm mb-0">
-                    <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>HSD</th><th class="text-end">Còn lại</th><th class="text-end">Còn (ngày)</th></tr></thead>
+                <table class="table table-sm mb-0 small">
+                    <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>HSD</th><th class="text-end">Còn lại</th><th class="text-end">Trạng thái</th></tr></thead>
                     <tbody>
                         {% for e in expiring_lots %}
-                        <tr class="table-warning">
+                        <tr class="{{ 'table-danger' if e.SoNgayConLai <= 3 else 'table-warning' }}">
                             <td class="fw-bold">#{{ e.MaLo }}</td>
-                            <td>{{ e.TenNL }}</td>
+                            <td class="fw-semibold">{{ e.TenNL }}</td>
                             <td>{{ e.HanSuDung|d }}</td>
                             <td class="text-end">{{ e.ConLai|num }} {{ e.DonViTinh }}</td>
-                            <td class="text-end fw-bold text-danger">{{ e.SoNgayConLai }} ngày</td>
+                            <td class="text-end">
+                                {% if e.SoNgayConLai == 0 %}
+                                    <span class="badge bg-danger">Hết hạn hôm nay</span>
+                                {% elif e.SoNgayConLai <= 3 %}
+                                    <span class="badge bg-danger">Khẩn cấp ({{ e.SoNgayConLai }} ngày)</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">Còn {{ e.SoNgayConLai }} ngày</span>
+                                {% endif %}
+                            </td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="5" class="text-success text-center py-3">Không có lô nguyên liệu nào sắp hết hạn trong 7 ngày tới.</td></tr>
+                        <tr><td colspan="5" class="text-success text-center py-3">Không có lô nguyên liệu nào sắp hết hạn trong {{ warn_days }} ngày tới.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -76,20 +136,35 @@
     </div>
 </div>
 
-<!-- Tồn kho tổng hợp -->
+<!-- Tồn kho tổng hợp theo nguyên liệu (kèm HSD gần nhất & trạng thái cảnh báo) -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
-    <div class="card-header bg-white fw-bold">Tồn kho tổng hợp theo nguyên liệu (vw_TonKhoNguyenLieu)</div>
+    <div class="card-header bg-white fw-bold">Tồn kho tổng hợp &amp; Tình trạng hạn sử dụng theo từng nguyên liệu</div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light"><tr><th>Mã NL</th><th>Tên nguyên liệu</th><th>Nhóm</th><th class="text-end">Tồn tối thiểu</th><th class="text-end">Tồn khả dụng</th><th>Bảo quản</th></tr></thead>
+            <thead class="table-light">
+                <tr>
+                    <th>Mã NL</th>
+                    <th>Tên nguyên liệu</th>
+                    <th>Nhóm</th>
+                    <th class="text-end">Tồn tối thiểu</th>
+                    <th class="text-end">Tồn khả dụng</th>
+                    <th>HSD gần nhất</th>
+                    <th>Cảnh báo HSD</th>
+                    <th>Bảo quản</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for s in stocks %}
-                <tr class="{{ 'table-danger' if s.TonKho < s.TonToiThieu else '' }}">
+                <tr class="{{ s.ExpiryInfo.row_class or ('table-danger' if s.TonKho < s.TonToiThieu else '') }}">
                     <td>#{{ s.MaNL }}</td>
                     <td class="fw-semibold">{{ s.TenNL }}</td>
                     <td>{{ s.NhomNL }}</td>
                     <td class="text-end">{{ s.TonToiThieu|num }} {{ s.DonViTinh }}</td>
                     <td class="text-end fw-bold {{ 'text-danger' if s.TonKho < s.TonToiThieu else 'text-success' }}">{{ s.TonKho|num }} {{ s.DonViTinh }}</td>
+                    <td class="fw-semibold">{{ s.HanSuDungGanNhat|d if s.HanSuDungGanNhat else '—' }}</td>
+                    <td>
+                        <span class="badge bg-{{ s.ExpiryInfo.badge }}">{{ s.ExpiryInfo.label }}</span>
+                    </td>
                     <td class="text-muted">{{ s.GhiChuBaoQuan or '—' }}</td>
                 </tr>
                 {% endfor %}
@@ -103,13 +178,31 @@
     <div class="card-header bg-white fw-bold">Chi tiết tồn kho theo lô đã duyệt (vw_TonKhoTheoLo)</div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 small">
-            <thead class="table-light"><tr><th>Mã lô</th><th>Nguyên liệu</th><th>Hạn sử dụng</th><th class="text-end">Nhập</th><th class="text-end">Đã xuất</th><th class="text-end">Hao hụt</th><th class="text-end">Còn lại</th></tr></thead>
+            <thead class="table-light">
+                <tr>
+                    <th>Mã lô</th>
+                    <th>Nguyên liệu</th>
+                    <th>Hạn sử dụng</th>
+                    <th>Trạng thái HSD</th>
+                    <th class="text-end">Nhập</th>
+                    <th class="text-end">Đã xuất</th>
+                    <th class="text-end">Hao hụt</th>
+                    <th class="text-end">Còn lại</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for l in lots %}
-                <tr>
+                <tr class="{{ l.ExpiryInfo.row_class if l.ConLai > 0 else 'text-muted' }}">
                     <td class="fw-bold">#{{ l.MaLo }}</td>
-                    <td>{{ l.TenNL }}</td>
+                    <td class="fw-semibold">{{ l.TenNL }}</td>
                     <td>{{ l.HanSuDung|d }}</td>
+                    <td>
+                        {% if l.ConLai > 0 %}
+                            <span class="badge bg-{{ l.ExpiryInfo.badge }}">{{ l.ExpiryInfo.label }}</span>
+                        {% else %}
+                            <span class="badge bg-light text-muted border">Đã dùng hết</span>
+                        {% endif %}
+                    </td>
                     <td class="text-end">{{ l.SoLuongNhap|num }}</td>
                     <td class="text-end">{{ l.DaXuat|num }}</td>
                     <td class="text-end text-warning">{{ l.HaoHut|num }}</td>
