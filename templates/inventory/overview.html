@@ -136,36 +136,64 @@
     </div>
 </div>
 
-<!-- Tồn kho tổng hợp theo nguyên liệu (kèm HSD gần nhất & trạng thái cảnh báo) -->
+<!-- Tồn kho tổng hợp theo nguyên liệu (kèm Tổng nhập, Đã xuất, Hao hụt, Tiêu hao theo công thức & HSD) -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
-    <div class="card-header bg-white fw-bold">Tồn kho tổng hợp &amp; Tình trạng hạn sử dụng theo từng nguyên liệu</div>
+    <div class="card-header bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-bold"><i class="bi bi-calculator text-danger"></i> Tồn kho tổng hợp, Mức tiêu hao &amp; Tình trạng hạn sử dụng theo từng nguyên liệu</span>
+            <span class="small text-muted">
+                Công thức: <code>Tồn khả dụng = Tổng nhập (đã duyệt) − Đã xuất − Hao hụt</code> (chỉ tính lô còn hạn) · Báo đỏ khi <code>Tồn khả dụng &lt; Tồn tối thiểu</code>
+            </span>
+        </div>
+    </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
             <thead class="table-light">
                 <tr>
-                    <th>Mã NL</th>
-                    <th>Tên nguyên liệu</th>
-                    <th>Nhóm</th>
-                    <th class="text-end">Tồn tối thiểu</th>
-                    <th class="text-end">Tồn khả dụng</th>
-                    <th>HSD gần nhất</th>
-                    <th>Cảnh báo HSD</th>
-                    <th>Bảo quản</th>
+                    <th>Nguyên liệu</th>
+                    <th class="text-end">Tổng nhập</th>
+                    <th class="text-end">Đã xuất / Hao hụt</th>
+                    <th class="text-end" title="Ước tính từ đơn hàng đã bán nhân định mức bảng CONGTHUC">Tiêu hao theo đơn</th>
+                    <th style="min-width:170px">Tồn khả dụng / Tối thiểu</th>
+                    <th>HSD gần nhất &amp; Cảnh báo</th>
                 </tr>
             </thead>
             <tbody>
                 {% for s in stocks %}
                 <tr class="{{ s.ExpiryInfo.row_class or ('table-danger' if s.TonKho < s.TonToiThieu else '') }}">
-                    <td>#{{ s.MaNL }}</td>
-                    <td class="fw-semibold">{{ s.TenNL }}</td>
-                    <td>{{ s.NhomNL }}</td>
-                    <td class="text-end">{{ s.TonToiThieu|num }} {{ s.DonViTinh }}</td>
-                    <td class="text-end fw-bold {{ 'text-danger' if s.TonKho < s.TonToiThieu else 'text-success' }}">{{ s.TonKho|num }} {{ s.DonViTinh }}</td>
-                    <td class="fw-semibold">{{ s.HanSuDungGanNhat|d if s.HanSuDungGanNhat else '—' }}</td>
                     <td>
+                        <div class="fw-semibold">#{{ s.MaNL }} {{ s.TenNL }}</div>
+                        <div class="text-muted">{{ s.NhomNL }}{% if s.GhiChuBaoQuan %} · {{ s.GhiChuBaoQuan }}{% endif %}</div>
+                    </td>
+                    <td class="text-end fw-semibold">{{ s.TongNhap|num }} {{ s.DonViTinh }}</td>
+                    <td class="text-end">
+                        <div class="fw-semibold text-primary">Xuất: {{ s.DaXuat|num }}</div>
+                        <div class="text-muted">Hao hụt: {{ s.HaoHut|num }}</div>
+                    </td>
+                    <td class="text-end">
+                        <span class="fw-semibold">{{ s.TieuHaoTheoDon|num }} {{ s.DonViTinh }}</span>
+                        <div class="text-muted">Theo <code>CONGTHUC</code></div>
+                    </td>
+                    <td>
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="fw-bold {{ 'text-danger' if s.TonKho < s.TonToiThieu else 'text-success' }}">
+                                {{ s.TonKho|num }} / {{ s.TonToiThieu|num }} {{ s.DonViTinh }}
+                            </span>
+                            {% if s.ThieuSoVoiToiThieu > 0 %}
+                                <span class="badge bg-danger">Thiếu {{ s.ThieuSoVoiToiThieu|num }}</span>
+                            {% else %}
+                                <span class="badge bg-success">Đủ tồn</span>
+                            {% endif %}
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar {{ 'bg-danger' if s.TonKho < s.TonToiThieu else ('bg-warning' if s.TyLeTonPct < 100 else 'bg-success') }}"
+                                 style="width: {{ s.TyLeTonPct }}%"></div>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ s.HanSuDungGanNhat|d if s.HanSuDungGanNhat else '—' }}</div>
                         <span class="badge bg-{{ s.ExpiryInfo.badge }}">{{ s.ExpiryInfo.label }}</span>
                     </td>
-                    <td class="text-muted">{{ s.GhiChuBaoQuan or '—' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

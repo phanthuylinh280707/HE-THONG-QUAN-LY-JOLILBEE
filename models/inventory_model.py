@@ -57,6 +57,24 @@ def list_stock_by_ingredient(ref_date: str | None = None, warn_days: int = 7) ->
         DECLARE @Ngay DATE = COALESCE(?, CAST(GETDATE() AS DATE));
         SELECT v.MaNL, v.TenNL, nl.NhomNL, v.DonViTinh, v.TonToiThieu, v.TonKho,
                nl.GhiChuBaoQuan,
+               ISNULL((SELECT SUM(lo.SoLuongNhap) FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS TongNhap,
+               ISNULL((SELECT SUM(lo.DaXuat)      FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS DaXuat,
+               ISNULL((SELECT SUM(lo.HaoHut)      FROM vw_TonKhoTheoLo lo WHERE lo.MaNL = v.MaNL), 0) AS HaoHut,
+               ISNULL((
+                   SELECT SUM(
+                       CASE
+                           WHEN ct.MaSP IS NOT NULL THEN ct.SoLuong * c1.DinhMuc
+                           ELSE ct.SoLuong * cb.SoLuong * c2.DinhMuc
+                       END
+                   )
+                   FROM CT_DONHANG ct
+                   JOIN DONHANG dh ON dh.MaDonHang = ct.MaDonHang
+                   LEFT JOIN CONGTHUC c1 ON c1.MaSP = ct.MaSP AND c1.MaNL = v.MaNL
+                   LEFT JOIN CT_COMBO cb ON cb.MaCombo = ct.MaCombo
+                   LEFT JOIN CONGTHUC c2 ON c2.MaSP = cb.MaSP AND c2.MaNL = v.MaNL
+                   WHERE dh.TrangThaiDon <> N'Đã hủy'
+                     AND (c1.MaNL IS NOT NULL OR c2.MaNL IS NOT NULL)
+               ), 0) AS TieuHaoTheoDon,
                (SELECT MIN(lo.HanSuDung)
                 FROM vw_TonKhoTheoLo lo
                 WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0) AS HanSuDungGanNhat,
@@ -84,6 +102,11 @@ def list_stock_by_ingredient(ref_date: str | None = None, warn_days: int = 7) ->
     for r in rows:
         days_val = int(r["SoNgayConLai"]) if r.get("SoNgayConLai") is not None else None
         r["ExpiryInfo"] = classify_expiry_status(days_val, warn_days=warn_days)
+        ton_kho = float(r.get("TonKho") or 0)
+        ton_min = float(r.get("TonToiThieu") or 0)
+        r["DaDungThucTe"] = float(r.get("DaXuat") or 0) + float(r.get("HaoHut") or 0)
+        r["ThieuSoVoiToiThieu"] = max(0.0, ton_min - ton_kho)
+        r["TyLeTonPct"] = int(min(100, round((ton_kho / ton_min) * 100))) if ton_min > 0 else 100
     return rows
 
 

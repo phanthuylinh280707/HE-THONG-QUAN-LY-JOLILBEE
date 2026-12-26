@@ -68,10 +68,12 @@ def ingredients():
 
     try:
         items = inventory_model.list_ingredients()
+        stock_rows = inventory_model.list_stock_by_ingredient()
+        stock_map = {int(s["MaNL"]): s for s in stock_rows}
     except AppDBError as exc:
         flash(exc.message, "danger")
-        items = []
-    return render_template("inventory/ingredients.html", ingredients=items, groups=INGREDIENT_GROUPS)
+        items, stock_map = [], {}
+    return render_template("inventory/ingredients.html", ingredients=items, stock_map=stock_map, groups=INGREDIENT_GROUPS)
 
 
 @inventory_bp.route("/ingredients/<int:nl_id>/update", methods=["POST"])
