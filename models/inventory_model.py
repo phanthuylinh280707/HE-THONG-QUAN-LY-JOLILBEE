@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
 from utils.db import AppDBError, db_cursor, execute_insert_identity, execute_write, query_all, query_one
@@ -212,6 +213,7 @@ def list_import_receipts() -> list[dict[str, Any]]:
                nvn.HoTen AS NhanVienNhap,
                nvd.HoTen AS NhanVienDuyet,
                (SELECT COUNT(*) FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS SoLo,
+               (SELECT MIN(ct.HanSuDung) FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS HanSuDungSomNhat,
                (SELECT ISNULL(SUM(ct.SoLuongNhap * ct.DonGiaNhap), 0)
                 FROM CT_PHIEUNHAPKHO ct WHERE ct.MaPhieuNhap = pn.MaPhieuNhap) AS TongGiaTri
         FROM PHIEUNHAPKHO pn
@@ -253,6 +255,40 @@ def get_import_receipt(ma_phieu_nhap: int) -> dict[str, Any] | None:
     return pn
 
 
+def validate_lot_dates(
+    ngay_nhap: str | date | None,
+    ngay_sx: str | date | None,
+    han_sd: str | date | None,
+) -> tuple[str | None, str]:
+    """Kiểm tra hợp lệ Ngày sản xuất & Ngày hết hạn của lô hàng nhập kho."""
+    if not han_sd:
+        raise AppDBError("Vui lòng nhập ngày hết hạn (Hạn sử dụng) cho từng lô hàng.")
+
+    def _parse(val: str | date | None, label: str) -> date | None:
+        if val is None or val == "":
+            return None
+        if isinstance(val, datetime):
+            return val.date()
+        if isinstance(val, date):
+            return val
+        try:
+            return datetime.strptime(str(val).strip(), "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise AppDBError(f"{label} không đúng định dạng YYYY-MM-DD.") from exc
+
+    d_nhap = _parse(ngay_nhap, "Ngày nhập") or date.today()
+    d_sx = _parse(ngay_sx, "Ngày sản xuất")
+    d_hsd = _parse(han_sd, "Ngày hết hạn")
+    assert d_hsd is not None
+
+    if d_sx is not None and d_hsd <= d_sx:
+        raise AppDBError("Ngày hết hạn (Hạn sử dụng) phải lớn hơn Ngày sản xuất.")
+    if d_hsd < d_nhap:
+        raise AppDBError("Không thể nhập lô hàng đã hết hạn sử dụng (Hạn sử dụng nhỏ hơn Ngày nhập).")
+
+    return (d_sx.isoformat() if d_sx else None, d_hsd.isoformat())
+
+
 def create_import_receipt(
     ma_ncc: int,
     ma_nv_nhap: int,
@@ -262,6 +298,20 @@ def create_import_receipt(
 ) -> int:
     if not lots:
         raise AppDBError("Phiếu nhập kho phải có ít nhất một lô nguyên liệu.")
+
+    validated_lots: list[dict[str, Any]] = []
+    for lot in lots:
+        nsx_clean, hsd_clean = validate_lot_dates(ngay_nhap, lot.get("NgaySanXuat"), lot.get("HanSuDung"))
+        validated_lots.append(
+            {
+                "MaNL": int(lot["MaNL"]),
+                "SoLuongNhap": float(lot["SoLuongNhap"]),
+                "DonGiaNhap": int(lot["DonGiaNhap"]),
+                "NgaySanXuat": nsx_clean,
+                "HanSuDung": hsd_clean,
+            }
+        )
+
     with db_cursor(commit=True) as cur:
         cur.execute(
             """
@@ -275,7 +325,7 @@ def create_import_receipt(
             pass
         ma_pn = int(cur.fetchone()[0])
 
-        for lot in lots:
+        for lot in validated_lots:
             cur.execute(
                 """
                 INSERT INTO CT_PHIEUNHAPKHO
@@ -284,14 +334,43 @@ def create_import_receipt(
                 """,
                 (
                     ma_pn,
-                    int(lot["MaNL"]),
-                    float(lot["SoLuongNhap"]),
-                    int(lot["DonGiaNhap"]),
-                    lot.get("NgaySanXuat") or None,
+                    lot["MaNL"],
+                    lot["SoLuongNhap"],
+                    lot["DonGiaNhap"],
+                    lot["NgaySanXuat"],
                     lot["HanSuDung"],
                 ),
             )
         return ma_pn
+
+
+def update_import_lot_dates(
+    ma_phieu_nhap: int,
+    ma_lo: int,
+    ngay_sx: str | None,
+    han_sd: str,
+) -> None:
+    """Cập nhật Ngày SX & Ngày hết hạn cho lô thuộc phiếu nhập đang ở trạng thái Chờ duyệt."""
+    pn = query_one(
+        "SELECT NgayNhap, TrangThaiDuyet FROM PHIEUNHAPKHO WHERE MaPhieuNhap = ?",
+        (ma_phieu_nhap,),
+    )
+    if not pn:
+        raise AppDBError("Không tìm thấy phiếu nhập kho.")
+    if pn["TrangThaiDuyet"] != "Chờ duyệt":
+        raise AppDBError("Chỉ được sửa ngày hết hạn khi phiếu nhập đang ở trạng thái Chờ duyệt.")
+
+    nsx_clean, hsd_clean = validate_lot_dates(pn["NgayNhap"], ngay_sx, han_sd)
+    updated = execute_write(
+        """
+        UPDATE CT_PHIEUNHAPKHO
+        SET NgaySanXuat = ?, HanSuDung = ?
+        WHERE MaLo = ? AND MaPhieuNhap = ?
+        """,
+        (nsx_clean, hsd_clean, ma_lo, ma_phieu_nhap),
+    )
+    if updated == 0:
+        raise AppDBError("Không tìm thấy lô hàng trong phiếu nhập này.")
 
 
 def approve_import_receipt(ma_phieu_nhap: int, ma_nv_duyet: int, trang_thai: str) -> None:

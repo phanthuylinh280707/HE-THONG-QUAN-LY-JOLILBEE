@@ -49,6 +49,19 @@ document.addEventListener("DOMContentLoaded", () => {
     // 3. Xem trước ảnh món ăn / combo ngay khi chọn tệp ảnh hoặc đổi món trong modal
     document.addEventListener("change", (e) => {
         const input = e.target;
+        if (input.tagName === "SELECT" && input.hasAttribute("data-expiry-preset")) {
+            const days = parseInt(input.value, 10);
+            if (!days) return;
+            const row = input.closest(".dynamic-row");
+            if (!row) return;
+            const nsxInput = row.querySelector('input[name="ngay_sx[]"]');
+            const hsdInput = row.querySelector('input[name="han_sd[]"]');
+            if (!hsdInput) return;
+            const base = nsxInput && nsxInput.value ? new Date(nsxInput.value + "T00:00:00") : new Date();
+            base.setDate(base.getDate() + days);
+            hsdInput.value = base.toISOString().slice(0, 10);
+            return;
+        }
         if (input.tagName === "SELECT" && input.hasAttribute("data-image-select")) {
             const opt = input.options[input.selectedIndex];
             const modal = input.closest(".modal");
@@ -95,8 +108,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!firstRow) return;
             const clone = firstRow.cloneNode(true);
             clone.querySelectorAll("input").forEach((inp) => {
-                if (inp.type === "number") {
-                    inp.value = inp.getAttribute("data-default") || "1";
+                if (inp.type === "number" || inp.type === "date") {
+                    inp.value = inp.getAttribute("data-default") || (inp.type === "number" ? "1" : "");
                 } else {
                     inp.value = "";
                 }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from config import INGREDIENT_GROUPS, LOSS_REASONS, ROLE_MANAGER, ROLE_WAREHOUSE
@@ -245,12 +247,28 @@ def imports():
     except AppDBError as exc:
         flash(exc.message, "danger")
         receipts, suppliers, ingredients = [], [], []
+    today = date.today()
     return render_template(
         "inventory/imports.html",
         receipts=receipts,
         suppliers=suppliers,
         ingredients=ingredients,
+        today_str=today.isoformat(),
+        default_exp_str=(today + timedelta(days=30)).isoformat(),
     )
+
+
+@inventory_bp.route("/imports/<int:pn_id>/lots/<int:ma_lo>/expiry", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def update_import_lot_expiry(pn_id: int, ma_lo: int):
+    ngay_sx = (request.form.get("ngay_sx") or "").strip() or None
+    han_sd = (request.form.get("han_sd") or "").strip()
+    try:
+        inventory_model.update_import_lot_dates(pn_id, ma_lo, ngay_sx, han_sd)
+        flash(f"Đã cập nhật ngày hết hạn cho lô #{ma_lo}.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.import_detail", pn_id=pn_id))
 
 
 @inventory_bp.route("/imports/<int:pn_id>")

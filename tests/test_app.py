@@ -507,6 +507,32 @@ class JollibeeWebTests(unittest.TestCase):
             self.assertIn("Trà đào", cart[0]["GhiChuMon"])
             self.assertIn("Ít đá", cart[0]["GhiChuMon"])
 
+    @patch("models.inventory_model.update_import_lot_dates")
+    def test_import_lot_expiry_validation_and_update(self, mock_update_dates) -> None:
+        from models.inventory_model import validate_lot_dates
+        from utils.db import AppDBError
+
+        # HSD <= NSX -> báo lỗi
+        with self.assertRaises(AppDBError):
+            validate_lot_dates("2026-12-26", "2026-12-26", "2026-12-25")
+
+        # HSD < Ngày nhập (hàng đã hết hạn) -> báo lỗi
+        with self.assertRaises(AppDBError):
+            validate_lot_dates("2026-12-26", "2026-12-01", "2026-12-20")
+
+        # Hợp lệ
+        nsx, hsd = validate_lot_dates("2026-12-26", "2026-12-26", "2027-01-25")
+        self.assertEqual((nsx, hsd), ("2026-12-26", "2027-01-25"))
+
+        # Nhân viên kho cập nhật ngày hết hạn lô đang Chờ duyệt -> 302 OK
+        self._login_as(8, "Bùi Thị Thu", ROLE_WAREHOUSE)
+        res = self.client.post(
+            "/inventory/imports/5/lots/12/expiry",
+            data={"ngay_sx": "2026-12-26", "han_sd": "2027-01-25"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_update_dates.assert_called_once_with(5, 12, "2026-12-26", "2027-01-25")
+
 
 if __name__ == "__main__":
     unittest.main()
