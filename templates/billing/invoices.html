@@ -25,6 +25,7 @@
                     <th class="text-end">Tiền hàng</th>
                     <th class="text-end">Giảm giá</th>
                     <th class="text-end">Phí giao</th>
+                    <th class="text-end">Thuế VAT (8%)</th>
                     <th class="text-end">Tổng thanh toán</th>
                     <th>Thanh toán</th>
                     <th class="text-end">In</th>
@@ -43,6 +44,7 @@
                     <td class="text-end">{{ hd.TongTienHang|vnd }}</td>
                     <td class="text-end text-success">-{{ hd.TienGiamGia|vnd }}</td>
                     <td class="text-end">{{ hd.PhiGiaoHang|vnd }}</td>
+                    <td class="text-end text-muted small">{{ hd.TienThueVAT|vnd }}</td>
                     <td class="text-end fw-bold text-danger">{{ hd.TongThanhToan|vnd }}</td>
                     <td class="small">
                         {{ hd.PhuongThuc or '—' }}
@@ -55,7 +57,7 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="10" class="text-center text-muted py-4">Chưa có hóa đơn nào.</td></tr>
+                <tr><td colspan="11" class="text-center text-muted py-4">Chưa có hóa đơn nào.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

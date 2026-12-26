@@ -62,6 +62,8 @@
                 <tr><td>Tổng tiền hàng:</td><td class="text-end fw-semibold">{{ inv.TongTienHang|vnd }}</td></tr>
                 <tr><td>Giảm giá (KM + Thành viên):</td><td class="text-end text-success">-{{ inv.TienGiamGia|vnd }}</td></tr>
                 <tr><td>Phí giao hàng:</td><td class="text-end">{{ inv.PhiGiaoHang|vnd }}</td></tr>
+                <tr class="border-top text-muted small"><td>Thành tiền trước thuế:</td><td class="text-end">{{ inv.TienTruocThue|vnd }}</td></tr>
+                <tr class="text-muted small"><td>Thuế GTGT (VAT {{ inv.ThueSuatVAT }}% — đã gồm trong giá):</td><td class="text-end">{{ inv.TienThueVAT|vnd }}</td></tr>
                 <tr class="border-top fs-5 fw-bold text-danger"><td>TỔNG THANH TOÁN:</td><td class="text-end">{{ inv.TongThanhToan|vnd }}</td></tr>
             </table>
         </div>

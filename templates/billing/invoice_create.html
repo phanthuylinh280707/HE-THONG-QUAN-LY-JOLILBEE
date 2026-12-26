@@ -29,6 +29,12 @@
                         {% if order.GiaoHang %}
                         <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ order.GiaoHang.PhiGiaoHang|vnd }}</th></tr>
                         {% endif %}
+                        {% if vat_info %}
+                        <tr class="small text-muted">
+                            <th colspan="4" class="text-end fw-normal">Đã bao gồm thuế GTGT (VAT {{ vat_info.ThueSuatVAT }}%):</th>
+                            <th class="text-end fw-normal">{{ vat_info.TienThueVAT|vnd }}</th>
+                        </tr>
+                        {% endif %}
                     </tfoot>
                 </table>
             </div>

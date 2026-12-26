@@ -691,6 +691,15 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(mock_inv.call_args.kwargs["ma_km"], 1)
         mock_redeem.assert_called_once_with(ma_hoa_don=120, ma_the=1, redeem_points=500, discount_vnd=50000)
 
+    def test_invoice_vat_breakdown(self) -> None:
+        from models.billing_model import compute_vat_breakdown
+
+        v = compute_vat_breakdown(108000, vat_rate=8)
+        self.assertEqual(v["ThueSuatVAT"], 8)
+        self.assertEqual(v["TienTruocThue"], 100000)
+        self.assertEqual(v["TienThueVAT"], 8000)
+        self.assertEqual(v["TienTruocThue"] + v["TienThueVAT"], 108000)
+
 
 if __name__ == "__main__":
     unittest.main()

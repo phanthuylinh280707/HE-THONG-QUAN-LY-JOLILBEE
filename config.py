@@ -29,6 +29,7 @@ class Config:
     STORE_ADDRESS = "156 Nguyễn Huệ, phường Vĩnh Ninh, thành phố Huế"
     STORE_HOURS = "08:30 – 22:00 hằng ngày"
     STORE_HOTLINE = "1900 1533"
+    VAT_RATE = int(os.getenv("VAT_RATE", "8"))
 
 
 # Tên chức vụ khớp chính xác với bảng CHUCVU trong Jollibee_CSDL.sql
