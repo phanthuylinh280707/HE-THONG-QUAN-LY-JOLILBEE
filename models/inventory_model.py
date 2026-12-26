@@ -75,12 +75,22 @@ def list_stock_by_ingredient(ref_date: str | None = None, warn_days: int = 7) ->
                    WHERE dh.TrangThaiDon <> N'Đã hủy'
                      AND (c1.MaNL IS NOT NULL OR c2.MaNL IS NOT NULL)
                ), 0) AS TieuHaoTheoDon,
-               (SELECT MIN(lo.HanSuDung)
-                FROM vw_TonKhoTheoLo lo
-                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0) AS HanSuDungGanNhat,
-               (SELECT DATEDIFF(DAY, @Ngay, MIN(lo.HanSuDung))
-                FROM vw_TonKhoTheoLo lo
-                WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0) AS SoNgayConLai,
+               COALESCE(
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay),
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0)
+               ) AS HanSuDungGanNhat,
+               DATEDIFF(DAY, @Ngay, COALESCE(
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung >= @Ngay),
+                   (SELECT MIN(lo.HanSuDung)
+                    FROM vw_TonKhoTheoLo lo
+                    WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0)
+               )) AS SoNgayConLai,
                (SELECT COUNT(*)
                 FROM vw_TonKhoTheoLo lo
                 WHERE lo.MaNL = v.MaNL AND lo.ConLai > 0 AND lo.HanSuDung < @Ngay) AS SoLoHetHan,
