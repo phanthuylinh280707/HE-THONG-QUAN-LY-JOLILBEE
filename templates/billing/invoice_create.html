@@ -53,7 +53,8 @@
                             {% for km in promos %}
                             <option value="{{ km.MaKM }}">
                                 #{{ km.MaKM }}: {{ km.TenKM }} ({{ km.MucUuDai|num }}{{ km.DonViUuDai }}
-                                {% if km.GiaTriDonToiThieu %}, đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %})
+                                {% if km.GiaTriDonToiThieu %}, đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %}
+                                {% if km.GiamToiDa %}, tối đa {{ km.GiamToiDa|vnd }}{% endif %})
                             </option>
                             {% endfor %}
                         </select>

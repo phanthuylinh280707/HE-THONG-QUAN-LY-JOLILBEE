@@ -254,6 +254,7 @@ def promotions():
         muc_raw = (request.form.get("muc_uu_dai") or "0").strip()
         don_vi = request.form.get("don_vi_uu_dai") or "%"
         min_raw = (request.form.get("gia_tri_toi_thieu") or "").strip()
+        max_raw = (request.form.get("giam_toi_da") or "").strip()
         ngay_bd = request.form.get("ngay_bat_dau") or ""
         ngay_kt = request.form.get("ngay_ket_thuc") or ""
         trang_thai = request.form.get("trang_thai") or "Đang diễn ra"
@@ -261,11 +262,21 @@ def promotions():
         try:
             muc = float(muc_raw)
             gia_tri_min = int(min_raw) if min_raw.isdigit() else None
+            giam_toi_da = int(max_raw) if max_raw.isdigit() else None
             if not ten_km or not ngay_bd or not ngay_kt:
                 flash("Vui lòng nhập đầy đủ tên khuyến mãi và khoảng thời gian áp dụng.", "danger")
             else:
                 menu_model.create_promotion(
-                    ten_km, loai_km, muc, don_vi, gia_tri_min, ngay_bd, ngay_kt, int(user["MaNhanVien"]), trang_thai
+                    ten_km,
+                    loai_km,
+                    muc,
+                    don_vi,
+                    gia_tri_min,
+                    ngay_bd,
+                    ngay_kt,
+                    int(user["MaNhanVien"]),
+                    trang_thai,
+                    giam_toi_da=giam_toi_da,
                 )
                 flash(f"Đã tạo và duyệt chương trình khuyến mãi '{ten_km}'.", "success")
                 return redirect(url_for("admin.promotions"))
@@ -304,6 +315,22 @@ def promotion_status(km_id: int):
             flash("Đã cập nhật trạng thái chương trình khuyến mãi.", "success")
         except AppDBError as exc:
             flash(exc.message, "danger")
+    return redirect(url_for("admin.promotions"))
+
+
+@admin_bp.route("/promotions/<int:km_id>/cap", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def promotion_update_cap(km_id: int):
+    max_raw = (request.form.get("giam_toi_da") or "").strip()
+    if max_raw and not max_raw.isdigit():
+        flash("Mức giảm tối đa phải là số nguyên không âm (hoặc để trống nếu không giới hạn).", "danger")
+        return redirect(url_for("admin.promotions"))
+    giam_toi_da = int(max_raw) if max_raw else None
+    try:
+        menu_model.update_promotion_max_discount(km_id, giam_toi_da)
+        flash("Đã cập nhật trần giảm tối đa cho khuyến mãi.", "success")
+    except (AppDBError, ValueError) as exc:
+        flash(str(exc), "danger")
     return redirect(url_for("admin.promotions"))
 
 

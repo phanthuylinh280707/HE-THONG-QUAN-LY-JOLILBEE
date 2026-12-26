@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -27,17 +28,41 @@ def promo_code_for(ma_km: int) -> str:
     return f"KM{int(ma_km)}"
 
 
+def extract_max_discount(km: dict[str, Any]) -> int | None:
+    """Lấy mức giảm tối đa từ cột GiamToiDa (hoặc nhận diện fallback 'tối đa 50.000đ' trong TenKM)."""
+    raw = km.get("GiamToiDa")
+    if raw is not None and str(raw).strip() != "":
+        try:
+            val = int(round(float(raw)))
+            return val if val >= 0 else None
+        except (TypeError, ValueError):
+            pass
+
+    ten = str(km.get("TenKM") or "")
+    m = re.search(r"tối\s*đa\s*([0-9][0-9.,]*)\s*(k|nghìn|ngàn|đ|vnd|vnđ)?", ten, flags=re.IGNORECASE)
+    if m:
+        digits = m.group(1).replace(".", "").replace(",", "")
+        if digits.isdigit():
+            val = int(digits)
+            unit = (m.group(2) or "").lower()
+            if unit in ("k", "nghìn", "ngàn"):
+                val *= 1000
+            return val
+    return None
+
+
 def evaluate_invoice_promotions(
     promos: list[dict[str, Any]],
     subtotal: int,
     today: date | None = None,
 ) -> list[dict[str, Any]]:
-    """Đánh giá danh sách khuyến mãi hóa đơn theo hạn mức đơn và ngày hiệu lực."""
+    """Đánh giá danh sách khuyến mãi hóa đơn theo hạn mức đơn, ngày hiệu lực và trần giảm tối đa."""
     ref_day = today or date.today()
     result: list[dict[str, Any]] = []
     for km in promos:
         ma_km = int(km["MaKM"])
         min_val = int(km.get("GiaTriDonToiThieu") or 0)
+        max_cap = extract_max_discount(km)
         start_d = km.get("NgayBatDau")
         end_d = km.get("NgayKetThuc")
 
@@ -51,8 +76,14 @@ def evaluate_invoice_promotions(
 
         unit = km.get("DonViUuDai")
         rate = float(km.get("MucUuDai") or 0)
+        cap_applied = False
         if unit == "%":
-            discount = round(subtotal * rate / 100)
+            raw_discount = round(subtotal * rate / 100)
+            if max_cap is not None and raw_discount > max_cap:
+                discount = max_cap
+                cap_applied = True
+            else:
+                discount = raw_discount
         elif unit == "VNĐ":
             discount = int(round(rate))
         else:
@@ -64,11 +95,15 @@ def evaluate_invoice_promotions(
         elif not enough_amount:
             missing = min_val - subtotal
             reason = f"Cần mua thêm {missing:,} đ để đạt hạn mức tối thiểu.".replace(",", ".")
+        elif cap_applied and max_cap is not None:
+            reason = f"Áp dụng mức trần tối đa {max_cap:,} đ".replace(",", ".")
         else:
             reason = "Đủ điều kiện áp dụng ngay"
 
         item = dict(km)
         item["MaCode"] = promo_code_for(ma_km)
+        item["GiamToiDa"] = max_cap
+        item["CapApplied"] = cap_applied
         item["Eligible"] = eligible
         item["EstimatedDiscount"] = discount if eligible else 0
         item["Reason"] = reason

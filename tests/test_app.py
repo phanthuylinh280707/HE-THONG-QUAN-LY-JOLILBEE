@@ -655,6 +655,48 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(mock_inv.call_args.kwargs["ma_km"], 1)
         mock_redeem.assert_called_once_with(ma_hoa_don=120, ma_the=1, redeem_points=500, discount_vnd=50000)
 
+    @patch("models.menu_model.update_promotion_max_discount")
+    def test_promo_max_discount_cap_and_admin_route(self, mock_cap) -> None:
+        from utils.promo import evaluate_invoice_promotions
+
+        promos = [
+            {
+                "MaKM": 1,
+                "TenKM": "Giảm 15% cho hóa đơn từ 100.000đ (tối đa 50.000đ)",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "GiamToiDa": 50000,
+                "NgayBatDau": date(2026, 1, 1),
+                "NgayKetThuc": date(2027, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            }
+        ]
+        # Đơn 200.000đ -> 15% = 30.000đ (chưa chạm trần 50.000đ)
+        ev_small = evaluate_invoice_promotions(promos, 200000, today=date(2026, 12, 26))[0]
+        self.assertEqual(ev_small["EstimatedDiscount"], 30000)
+        self.assertFalse(ev_small["CapApplied"])
+
+        # Đơn 500.000đ -> 15% = 75.000đ -> bị giới hạn đúng bằng trần 50.000đ
+        ev_big = evaluate_invoice_promotions(promos, 500000, today=date(2026, 12, 26))[0]
+        self.assertEqual(ev_big["EstimatedDiscount"], 50000)
+        self.assertTrue(ev_big["CapApplied"])
+
+        # Fallback nhận diện 'tối đa 50.000đ' từ TenKM khi GiamToiDa chưa có
+        promos_no_col = [dict(promos[0], GiamToiDa=None)]
+        ev_fb = evaluate_invoice_promotions(promos_no_col, 500000, today=date(2026, 12, 26))[0]
+        self.assertEqual(ev_fb["GiamToiDa"], 50000)
+        self.assertEqual(ev_fb["EstimatedDiscount"], 50000)
+
+        # Kiểm tra route cập nhật trần giảm tối đa (chỉ Quản lý được phép)
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.post("/admin/promotions/1/cap", data={"giam_toi_da": "50000"}).status_code, 403)
+
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.post("/admin/promotions/1/cap", data={"giam_toi_da": "50000"})
+        self.assertEqual(res.status_code, 302)
+        mock_cap.assert_called_once_with(1, 50000)
+
 
 if __name__ == "__main__":
     unittest.main()
