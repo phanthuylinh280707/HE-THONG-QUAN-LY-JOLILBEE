@@ -57,6 +57,38 @@ main {
     box-shadow: 0 12px 28px rgba(200, 16, 46, 0.18);
 }
 
+.jb-banner-slide {
+    background-size: cover;
+    background-position: right center;
+    background-repeat: no-repeat;
+    min-height: 390px;
+    display: flex;
+    align-items: stretch;
+}
+
+.jb-banner-overlay {
+    width: 100%;
+    padding: 2.75rem 3.25rem;
+    background: linear-gradient(95deg, rgba(145, 10, 30, 0.94) 0%, rgba(190, 18, 46, 0.82) 48%, rgba(200, 16, 46, 0.18) 82%, rgba(0, 0, 0, 0.05) 100%);
+    display: flex;
+    align-items: center;
+}
+
+.jb-carousel-arrow {
+    width: 44px;
+}
+
+@media (max-width: 767.98px) {
+    .jb-banner-slide {
+        min-height: 340px;
+        background-position: center;
+    }
+    .jb-banner-overlay {
+        padding: 1.75rem 1.25rem;
+        background: linear-gradient(180deg, rgba(155, 12, 34, 0.9) 0%, rgba(185, 16, 42, 0.78) 100%);
+    }
+}
+
 .food-image-banner {
     background: linear-gradient(125deg, #b91c1c 0%, var(--jb-red) 55%, #f59e0b 100%);
     color: #fff;

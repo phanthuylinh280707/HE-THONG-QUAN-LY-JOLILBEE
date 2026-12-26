@@ -1,49 +1,93 @@
 {% extends "base.html" %}
 {% block title %}Trang chủ — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<section class="hero-banner mb-4">
-    <div class="row align-items-center g-4">
-        <div class="col-lg-8">
-            <span class="badge bg-warning text-dark mb-2 px-3 py-2 fw-bold">CHI NHÁNH 156 NGUYỄN HUỆ, HUẾ</span>
-            <h1 class="display-6 fw-bold mb-2">Gà Giòn Vui Vẻ — Đặt món nhanh, phục vụ chuẩn!</h1>
-            <p class="lead mb-4 opacity-90">
-                Thưởng thức gà rán giòn rụm, mì Ý sốt bò bằm, cơm gà và combo tiết kiệm. Đặt ăn tại quán, mang đi hoặc giao tận nơi ngay trên website.
-            </p>
-            <div class="d-flex flex-wrap gap-2">
-                <a href="{{ url_for('public.menu') }}" class="btn btn-jb-yellow btn-lg px-4">
-                    <i class="bi bi-grid-fill"></i> Khám phá thực đơn
-                </a>
-                {% if current_user and current_user.TenChucVu == ROLE_MANAGER %}
-                <button type="button" class="btn btn-light text-danger fw-bold btn-lg px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#quickFoodImageModal">
-                    <i class="bi bi-camera-fill"></i> Thêm hình ảnh món ăn
-                </button>
-                {% endif %}
-                <a href="{{ url_for('public.track_order') }}" class="btn btn-outline-light btn-lg">
-                    <i class="bi bi-search"></i> Tra cứu đơn hàng
-                </a>
-                <a href="{{ url_for('public.member_portal') }}" class="btn btn-outline-light btn-lg">
-                    <i class="bi bi-award"></i> Tích điểm thành viên
-                </a>
+<section id="jbHeroCarousel" class="carousel slide carousel-fade jb-hero-carousel mb-4" data-bs-ride="carousel" data-bs-interval="6000">
+    <div class="carousel-indicators mb-2">
+        <button type="button" data-bs-target="#jbHeroCarousel" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Banner 1"></button>
+        <button type="button" data-bs-target="#jbHeroCarousel" data-bs-slide-to="1" aria-label="Banner 2"></button>
+    </div>
+
+    <div class="carousel-inner rounded-4 shadow-lg overflow-hidden">
+        <!-- Slide 1: Banner Gà Giòn Vui Vẻ -->
+        <div class="carousel-item active">
+            <div class="jb-banner-slide" style="background-image: url('{{ url_for('static', filename='images/banner-hero-1.jpg') }}');">
+                <div class="jb-banner-overlay">
+                    <div class="row align-items-center g-4">
+                        <div class="col-lg-7">
+                            <span class="badge bg-warning text-dark mb-2 px-3 py-2 fw-bold shadow-sm">
+                                <i class="bi bi-geo-alt-fill"></i> CHI NHÁNH 156 NGUYỄN HUỆ, HUẾ
+                            </span>
+                            <h1 class="display-5 fw-bold mb-2 text-white">Gà Giòn Vui Vẻ — Đặt món nhanh, phục vụ chuẩn!</h1>
+                            <p class="lead mb-4 text-white-90">
+                                Thưởng thức gà rán giòn rụm, mì Ý sốt bò bằm, cơm gà và combo tiết kiệm. Đặt ăn tại quán, mang đi hoặc giao tận nơi ngay trên website.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{{ url_for('public.menu') }}" class="btn btn-jb-yellow btn-lg px-4 shadow-sm">
+                                    <i class="bi bi-grid-fill"></i> Khám phá thực đơn
+                                </a>
+                                <a href="{{ url_for('public.menu', tab='combos') }}" class="btn btn-light text-danger fw-bold btn-lg px-4 shadow-sm">
+                                    <i class="bi bi-stars"></i> Chọn phần Combo
+                                </a>
+                                {% if current_user and current_user.TenChucVu == ROLE_MANAGER %}
+                                <button type="button" class="btn btn-outline-light btn-lg" data-bs-toggle="modal" data-bs-target="#quickFoodImageModal">
+                                    <i class="bi bi-camera-fill"></i> Thêm hình ảnh món ăn
+                                </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="col-lg-4 text-lg-end">
-            <div class="bg-white bg-opacity-10 rounded-4 p-3 text-start">
-                <div class="fw-bold text-warning mb-2"><i class="bi bi-megaphone-fill"></i> Khuyến mãi đang diễn ra</div>
-                {% if promotions %}
-                    <ul class="list-unstyled mb-0 small">
-                        {% for km in promotions[:4] %}
-                        <li class="mb-2 border-bottom border-white border-opacity-25 pb-2">
-                            <div class="fw-semibold">{{ km.TenKM }}</div>
-                            <div class="opacity-75">Áp dụng: {{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }}</div>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                {% else %}
-                    <div class="small opacity-75">Hiện chưa có chương trình khuyến mãi đang diễn ra.</div>
-                {% endif %}
+
+        <!-- Slide 2: Banner Combo Tiết Kiệm & Khuyến Mãi -->
+        <div class="carousel-item">
+            <div class="jb-banner-slide" style="background-image: url('{{ url_for('static', filename='images/banner-hero-2.jpg') }}');">
+                <div class="jb-banner-overlay">
+                    <div class="row align-items-center g-4">
+                        <div class="col-lg-7">
+                            <span class="badge bg-danger text-white mb-2 px-3 py-2 fw-bold shadow-sm">
+                                <i class="bi bi-megaphone-fill text-warning"></i> ƯU ĐÃI &amp; COMBO GIA ĐÌNH
+                            </span>
+                            <h2 class="display-5 fw-bold mb-2 text-white">Tự chọn phần Combo — Tiết kiệm hơn mỗi ngày!</h2>
+                            {% if promotions %}
+                            <div class="bg-dark bg-opacity-50 rounded-3 p-3 mb-3 border border-warning border-opacity-50">
+                                <div class="small fw-bold text-warning mb-1"><i class="bi bi-stars"></i> Khuyến mãi đang diễn ra:</div>
+                                <ul class="list-unstyled mb-0 small text-white">
+                                    {% for km in promotions[:3] %}
+                                    <li class="mb-1">• <strong>{{ km.TenKM }}</strong> <span class="opacity-75">({{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }})</span></li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% else %}
+                            <p class="lead mb-4 text-white-90">
+                                Tùy chọn gà giòn, gà sốt cay, khoai tây chiên và nước uống theo sở thích — đặt trực tuyến tích điểm thành viên ngay!
+                            </p>
+                            {% endif %}
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{{ url_for('public.menu', tab='combos') }}" class="btn btn-jb-yellow btn-lg px-4 shadow-sm">
+                                    <i class="bi bi-bag-heart-fill"></i> Đặt Combo ngay
+                                </a>
+                                <a href="{{ url_for('public.member_portal') }}" class="btn btn-outline-light btn-lg">
+                                    <i class="bi bi-award"></i> Tích điểm thành viên
+                                </a>
+                                <a href="{{ url_for('public.track_order') }}" class="btn btn-outline-light btn-lg">
+                                    <i class="bi bi-search"></i> Tra cứu đơn
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+
+    <button class="carousel-control-prev jb-carousel-arrow" type="button" data-bs-target="#jbHeroCarousel" data-bs-slide="prev" aria-label="Banner trước">
+        <span class="carousel-control-prev-icon"></span>
+    </button>
+    <button class="carousel-control-next jb-carousel-arrow" type="button" data-bs-target="#jbHeroCarousel" data-bs-slide="next" aria-label="Banner sau">
+        <span class="carousel-control-next-icon"></span>
+    </button>
 </section>
 
 <!-- Danh mục nhóm món -->
