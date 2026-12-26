@@ -3,17 +3,68 @@
 {% block content %}
 <h2 class="fw-bold mb-3"><i class="bi bi-award-fill text-warning"></i> Chương trình Thẻ thành viên Jollibee</h2>
 
-<!-- Bảng hạng thành viên -->
+<!-- Bảng hạng thành viên & quyền lợi từng hạng mức -->
 <div class="row g-3 mb-4">
     {% for t in tiers %}
+    {% set rule = tier_rules[loop.index0] if loop.index0 < tier_rules|length else None %}
     <div class="col-6 col-md-3">
         <div class="card kpi-card h-100 text-center p-3">
             <div class="fw-bold text-danger fs-5">{{ t.TenHang }}</div>
             <div class="small text-muted">Từ {{ t.DiemToiThieu|num }} điểm</div>
-            <div class="badge bg-warning text-dark mt-2 align-self-center">Ưu đãi {{ t.TyLeUuDai }}%</div>
+            <div class="badge bg-warning text-dark mt-2 align-self-center">Giảm tự động {{ t.TyLeUuDai }}%</div>
+            {% if rule %}
+            <div class="small text-muted mt-2">Đổi tối đa <strong>{{ rule.max_redeem_points|num }} điểm</strong>/đơn</div>
+            {% endif %}
         </div>
     </div>
     {% endfor %}
+</div>
+
+<!-- Mã khuyến mãi hóa đơn & Gói đổi điểm theo hạng mức -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-ticket-perforated-fill text-danger"></i> Mã khuyến mãi nhập trực tiếp khi đặt hàng</div>
+            <div class="card-body small">
+                <div class="d-flex flex-column gap-2">
+                    {% for km in invoice_promos %}
+                    <div class="border rounded-3 p-2 d-flex justify-content-between align-items-center bg-light">
+                        <div>
+                            <span class="badge bg-danger me-1">{{ km.MaCode }}</span>
+                            <strong>{{ km.TenKM }}</strong>
+                            <div class="text-muted">Hiệu lực: {{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }}{% if km.GiaTriDonToiThieu %} · Đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %}</div>
+                        </div>
+                        <span class="badge bg-{{ km.TrangThai|badge }}">{{ km.TrangThai }}</span>
+                    </div>
+                    {% else %}
+                    <div class="text-muted">Hiện chưa có khuyến mãi hóa đơn nào.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-gift-fill text-warning"></i> Gói đổi điểm ưu đãi theo hạng thành viên</div>
+            <div class="card-body small">
+                <div class="d-flex flex-column gap-2">
+                    {% for pkg in redemption_packages %}
+                    <div class="border rounded-3 p-2 d-flex justify-content-between align-items-center {{ 'bg-success bg-opacity-10 border-success' if pkg.Eligible else 'bg-light' }}">
+                        <div>
+                            <strong>{{ pkg.points|num }} điểm → Giảm {{ pkg.discount|vnd }}</strong>
+                            <div class="text-muted">Yêu cầu: Hạng {{ pkg.min_tier }} trở lên</div>
+                        </div>
+                        {% if profile %}
+                            <span class="badge {{ 'bg-success' if pkg.Eligible else 'bg-secondary' }}">{{ 'Đủ điều kiện' if pkg.Eligible else pkg.Reason }}</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">Hạng {{ pkg.min_tier }}+</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <div class="row g-4">

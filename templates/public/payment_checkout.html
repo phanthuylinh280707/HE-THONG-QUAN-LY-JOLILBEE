@@ -34,9 +34,15 @@
                             {% endfor %}
                         </tbody>
                         <tfoot class="table-light">
-                            <tr><th colspan="4" class="text-end">Tiền hàng:</th><th class="text-end">{{ order.TamTinh|vnd }}</th></tr>
-                            {% if member_discount > 0 %}
-                            <tr><th colspan="4" class="text-end text-success">Ưu đãi thành viên ({{ order.TenHang }} {{ order.TyLeUuDai }}%):</th><th class="text-end text-success">-{{ member_discount|vnd }}</th></tr>
+                            <tr><th colspan="4" class="text-end">Tiền hàng:</th><th class="text-end">{{ pricing.TongTienHang|vnd }}</th></tr>
+                            {% if pricing.GiamKhuyenMai > 0 %}
+                            <tr><th colspan="4" class="text-end text-success">Giảm khuyến mãi hóa đơn:</th><th class="text-end text-success">-{{ pricing.GiamKhuyenMai|vnd }}</th></tr>
+                            {% endif %}
+                            {% if pricing.GiamHangThanhVien > 0 %}
+                            <tr><th colspan="4" class="text-end text-success">Ưu đãi thành viên ({{ order.TenHang }} {{ order.TyLeUuDai }}%):</th><th class="text-end text-success">-{{ pricing.GiamHangThanhVien|vnd }}</th></tr>
+                            {% endif %}
+                            {% if pricing.GiamDoiDiem > 0 %}
+                            <tr><th colspan="4" class="text-end text-success">Đổi điểm tích lũy ({{ saved_redeem }} điểm):</th><th class="text-end text-success">-{{ pricing.GiamDoiDiem|vnd }}</th></tr>
                             {% endif %}
                             {% if delivery_fee > 0 %}
                             <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ delivery_fee|vnd }}</th></tr>
@@ -70,6 +76,44 @@
             <div class="card-body">
                 <form method="post" action="{{ url_for('public.confirm_order_payment', order_id=order.MaDonHang) }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+                    <!-- Chọn / Nhập khuyến mãi & Đổi điểm theo hạng mức -->
+                    <div class="border rounded-3 p-3 bg-warning bg-opacity-10 border-warning mb-3 small">
+                        <div class="fw-bold text-danger mb-2"><i class="bi bi-ticket-perforated-fill"></i> Khuyến mãi &amp; Đổi điểm theo hạng mức</div>
+                        {% if card_active %}
+                        <div class="mb-2">
+                            <span class="badge bg-danger">Hạng {{ order.TenHang }} (Tự giảm {{ order.TyLeUuDai }}%)</span>
+                            <span class="ms-1">Điểm hiện có: <strong>{{ order.DiemTichLuy|num }} điểm</strong></span>
+                        </div>
+                        {% endif %}
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Nhập mã khuyến mãi (VD: <code>KM1</code>, <code>KM2</code>)</label>
+                            <input type="text" name="promo_code" class="form-control form-control-sm text-uppercase" value="{{ saved_promo_code }}" placeholder="Nhập mã KM hoặc chọn bên dưới">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Hoặc chọn khuyến mãi hóa đơn</label>
+                            <select name="ma_km" class="form-select form-select-sm">
+                                <option value="">-- Không dùng khuyến mãi hóa đơn --</option>
+                                {% for km in invoice_promos %}
+                                <option value="{{ km.MaKM }}" {% if selected_ma_km == km.MaKM %}selected{% endif %} {% if not km.Eligible %}disabled{% endif %}>
+                                    [{{ km.MaCode }}] {{ km.TenKM }}
+                                    {% if km.Eligible %}(Giảm {{ km.EstimatedDiscount|vnd }}){% else %}— {{ km.Reason }}{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-1">Đổi điểm ưu đãi theo hạng thành viên</label>
+                            <select name="redeem_points" class="form-select form-select-sm">
+                                <option value="0">-- Không đổi điểm --</option>
+                                {% for pkg in redemption_packages %}
+                                <option value="{{ pkg.points }}" {% if saved_redeem == pkg.points and pkg.Eligible %}selected{% endif %} {% if not pkg.Eligible %}disabled{% endif %}>
+                                    {{ pkg.label }}{% if not pkg.Eligible %} ({{ pkg.Reason }}){% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Đổi phương thức thanh toán (nếu cần)</label>

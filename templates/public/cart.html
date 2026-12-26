@@ -126,12 +126,68 @@
 
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">SĐT thành viên (tùy chọn)</label>
-                            <input type="text" name="sdt_khach" class="form-control" placeholder="Nhập để tích điểm">
+                            <label class="form-label small fw-semibold">SĐT thành viên (nhập để tự tính ưu đãi hạng)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" name="sdt_khach" id="cartMemberPhone" class="form-control" placeholder="VD: 0888717607">
+                                <button type="button" id="btnCheckMemberPromo" class="btn btn-outline-danger">Kiểm tra</button>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Họ tên khách (tùy chọn)</label>
-                            <input type="text" name="ten_khach" class="form-control" placeholder="Nếu chưa là thành viên">
+                            <input type="text" name="ten_khach" class="form-control form-control-sm" placeholder="Nếu chưa là thành viên">
+                        </div>
+                    </div>
+
+                    <!-- Khối Khuyến mãi & Ưu đãi theo hạng mức -->
+                    <div class="border rounded-3 p-3 bg-warning bg-opacity-10 border-warning mb-3" id="cartPromoBox" data-subtotal="{{ total_amt }}">
+                        <div class="fw-bold text-danger mb-2"><i class="bi bi-ticket-perforated-fill"></i> Khuyến mãi &amp; Ưu đãi theo hạng mức</div>
+
+                        <div id="cartMemberBadge" class="small mb-2 text-muted">
+                            Nhập SĐT thành viên và bấm <strong>Kiểm tra</strong> để tự động áp dụng giảm giá hạng (Bạc 3% · Vàng 5% · Bạch Kim 10%) và mở khóa đổi điểm.
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Nhập mã khuyến mãi (VD: <code>KM1</code>, <code>KM2</code>)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" name="promo_code" id="cartPromoCode" class="form-control text-uppercase" placeholder="Nhập mã KM...">
+                                <button type="button" id="btnApplyPromoCode" class="btn btn-jb">Áp dụng</button>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Hoặc chọn khuyến mãi hóa đơn theo hạn mức</label>
+                            <select name="ma_km" id="cartPromoSelect" class="form-select form-select-sm">
+                                <option value="">-- Không chọn khuyến mãi hóa đơn --</option>
+                                {% for km in invoice_promos %}
+                                <option value="{{ km.MaKM }}" {% if not km.Eligible %}disabled{% endif %}>
+                                    [{{ km.MaCode }}] {{ km.TenKM }}
+                                    {% if km.Eligible %}(Giảm {{ km.EstimatedDiscount|vnd }}){% else %}— {{ km.Reason }}{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Đổi điểm tích lũy theo hạng thành viên</label>
+                            <select name="redeem_points" id="cartRedeemSelect" class="form-select form-select-sm">
+                                <option value="0">-- Không đổi điểm ở đơn này --</option>
+                                {% for pkg in redemption_packages %}
+                                <option value="{{ pkg.points }}" disabled>{{ pkg.label }} (Cần kiểm tra SĐT thành viên)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div id="cartPromoFeedback" class="small"></div>
+
+                        <div class="border-top border-warning mt-2 pt-2 small">
+                            <div class="d-flex justify-content-between"><span>Tiền hàng:</span><strong id="pvSubtotal">{{ total_amt|vnd }}</strong></div>
+                            <div class="d-flex justify-content-between text-success"><span>Giảm khuyến mãi:</span><strong id="pvPromo">-0 đ</strong></div>
+                            <div class="d-flex justify-content-between text-success"><span>Ưu đãi hạng thành viên:</span><strong id="pvMember">-0 đ</strong></div>
+                            <div class="d-flex justify-content-between text-success"><span>Giảm đổi điểm:</span><strong id="pvRedeem">-0 đ</strong></div>
+                            <div class="d-flex justify-content-between"><span>Phí giao hàng:</span><strong id="pvShip">0 đ</strong></div>
+                            <div class="d-flex justify-content-between border-top mt-1 pt-1 fs-6 fw-bold text-danger">
+                                <span>Dự kiến thanh toán:</span><span id="pvTotal">{{ total_amt|vnd }}</span>
+                            </div>
                         </div>
                     </div>
 
@@ -184,4 +240,91 @@
     </div>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const box = document.getElementById("cartPromoBox");
+    if (!box) return;
+    const subtotal = parseInt(box.getAttribute("data-subtotal") || "0", 10);
+    const phoneInput = document.getElementById("cartMemberPhone");
+    const promoCodeInput = document.getElementById("cartPromoCode");
+    const promoSelect = document.getElementById("cartPromoSelect");
+    const redeemSelect = document.getElementById("cartRedeemSelect");
+    const badgeEl = document.getElementById("cartMemberBadge");
+    const fbEl = document.getElementById("cartPromoFeedback");
+
+    const fmtVnd = (n) => (parseInt(n || 0, 10)).toLocaleString("vi-VN") + " đ";
+    const getDeliveryFee = () => {
+        const checked = document.querySelector('input[name="loai_phuc_vu"]:checked');
+        return checked && checked.value === "Giao hàng tận nơi" ? 15000 : 0;
+    };
+
+    const refreshPreview = async () => {
+        const params = new URLSearchParams({
+            phone: (phoneInput.value || "").trim(),
+            subtotal: String(subtotal),
+            delivery_fee: String(getDeliveryFee()),
+            promo_code: (promoCodeInput.value || "").trim(),
+            ma_km: promoSelect.value || "",
+            redeem_points: redeemSelect.value || "0"
+        });
+        try {
+            const resp = await fetch("{{ url_for('public.api_member_promo_preview') }}?" + params.toString());
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            if (data.member) {
+                badgeEl.innerHTML = `<span class="badge bg-danger">Hạng ${data.member.TenHang} (-${data.member.TyLeUuDai}%)</span> `
+                    + `<strong>${data.member.HoTen}</strong> · Hiện có <strong class="text-danger">${data.member.DiemTichLuy.toLocaleString("vi-VN")} điểm</strong>`;
+            } else if ((phoneInput.value || "").trim()) {
+                badgeEl.innerHTML = `<span class="text-muted">Chưa tìm thấy thẻ thành viên với SĐT này (có thể nhập họ tên để tự đăng ký hạng Thường).</span>`;
+            }
+
+            // Cập nhật trạng thái gói đổi điểm theo hạng & số dư điểm
+            if (Array.isArray(data.packages)) {
+                const currentVal = redeemSelect.value;
+                redeemSelect.innerHTML = `<option value="0">-- Không đổi điểm ở đơn này --</option>`;
+                data.packages.forEach((pkg) => {
+                    const opt = document.createElement("option");
+                    opt.value = String(pkg.points);
+                    opt.disabled = !pkg.Eligible;
+                    opt.textContent = pkg.Eligible ? `${pkg.label}` : `${pkg.label} (${pkg.Reason})`;
+                    if (String(pkg.points) === currentVal && pkg.Eligible) opt.selected = true;
+                    redeemSelect.appendChild(opt);
+                });
+            }
+
+            const errs = [];
+            if (data.promo_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${data.promo_error}</div>`);
+            else if (data.promo_label) errs.push(`<div class="text-success"><i class="bi bi-check-circle"></i> Đang áp dụng: ${data.promo_label}</div>`);
+            if (data.redeem_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${data.redeem_error}</div>`);
+            fbEl.innerHTML = errs.join("");
+
+            const p = data.pricing || {};
+            document.getElementById("pvSubtotal").textContent = fmtVnd(p.TongTienHang);
+            document.getElementById("pvPromo").textContent = "-" + fmtVnd(p.GiamKhuyenMai);
+            document.getElementById("pvMember").textContent = "-" + fmtVnd(p.GiamHangThanhVien);
+            document.getElementById("pvRedeem").textContent = "-" + fmtVnd(p.GiamDoiDiem);
+            document.getElementById("pvShip").textContent = fmtVnd(p.PhiGiaoHang);
+            document.getElementById("pvTotal").textContent = fmtVnd(p.TongThanhToan);
+        } catch (_err) {}
+    };
+
+    document.getElementById("btnCheckMemberPromo")?.addEventListener("click", refreshPreview);
+    document.getElementById("btnApplyPromoCode")?.addEventListener("click", () => {
+        if ((promoCodeInput.value || "").trim()) promoSelect.value = "";
+        refreshPreview();
+    });
+    promoSelect.addEventListener("change", () => {
+        if (promoSelect.value) promoCodeInput.value = "";
+        refreshPreview();
+    });
+    redeemSelect.addEventListener("change", refreshPreview);
+    phoneInput.addEventListener("blur", refreshPreview);
+    document.querySelectorAll('input[name="loai_phuc_vu"]').forEach((r) => r.addEventListener("change", refreshPreview));
+    refreshPreview();
+})();
+</script>
 {% endblock %}

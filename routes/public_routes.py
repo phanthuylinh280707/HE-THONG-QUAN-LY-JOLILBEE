@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
 from config import FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
 from models import auth_model, billing_model, customer_model, menu_model, order_model
@@ -20,6 +20,15 @@ from utils.payment import (
     describe_payment_method,
     normalize_payment_method,
     validate_card_metadata,
+)
+from utils.promo import (
+    POINT_REDEMPTION_PACKAGES,
+    TIER_REDEMPTION_TIERS,
+    available_redemption_packages,
+    calculate_checkout_pricing,
+    evaluate_invoice_promotions,
+    resolve_promo_by_code_or_id,
+    validate_redemption_request,
 )
 
 public_bp = Blueprint("public", __name__)
@@ -136,6 +145,11 @@ def combo_detail(combo_id: int):
 def cart_view():
     cart = _get_cart()
     total_qty, total_amt = _cart_totals(cart)
+    try:
+        raw_promos = menu_model.list_invoice_promotions()
+        invoice_promos = evaluate_invoice_promotions(raw_promos, total_amt)
+    except AppDBError:
+        invoice_promos = []
     return render_template(
         "public/cart.html",
         cart=cart,
@@ -145,6 +159,87 @@ def cart_view():
         payment_methods=CHECKOUT_PAYMENT_METHODS,
         bank_info=BANK_TRANSFER_INFO,
         card_brands=CARD_BRANDS,
+        invoice_promos=invoice_promos,
+        redemption_packages=POINT_REDEMPTION_PACKAGES,
+        tier_rules=TIER_REDEMPTION_TIERS,
+    )
+
+
+@public_bp.route("/api/member-promo-preview")
+def api_member_promo_preview():
+    """API tra cứu nhanh hạng thành viên, khuyến mãi hợp lệ & gói đổi điểm mở khóa cho giỏ hàng."""
+    phone = (request.args.get("phone") or "").strip()
+    subtotal_raw = (request.args.get("subtotal") or "0").strip()
+    delivery_raw = (request.args.get("delivery_fee") or "0").strip()
+    promo_code = (request.args.get("promo_code") or "").strip()
+    ma_km_raw = (request.args.get("ma_km") or "").strip()
+    redeem_raw = (request.args.get("redeem_points") or "0").strip()
+
+    subtotal = int(subtotal_raw) if subtotal_raw.isdigit() else 0
+    delivery_fee = int(delivery_raw) if delivery_raw.isdigit() else 0
+    redeem_points = int(redeem_raw) if redeem_raw.isdigit() else 0
+
+    member_info = None
+    tier_min = 0
+    current_points = 0
+    member_rate = 0.0
+    card_active = False
+
+    if phone:
+        try:
+            kh = customer_model.find_customer_by_phone(phone)
+        except AppDBError:
+            kh = None
+        if kh:
+            card_active = kh.get("TrangThaiThe") == "Đang hoạt động"
+            tier_min = int(kh.get("DiemToiThieu") or 0)
+            current_points = int(kh.get("DiemTichLuy") or 0)
+            member_rate = float(kh.get("TyLeUuDai") or 0) if card_active else 0.0
+            member_info = {
+                "HoTen": kh["HoTen"],
+                "SoDienThoai": kh["SoDienThoai"],
+                "TenHang": kh.get("TenHang") or "Thường",
+                "TyLeUuDai": member_rate,
+                "DiemTichLuy": current_points,
+                "CardActive": card_active,
+            }
+
+    try:
+        raw_promos = menu_model.list_invoice_promotions()
+        evaluated = evaluate_invoice_promotions(raw_promos, subtotal)
+    except AppDBError:
+        evaluated = []
+
+    selected_promo, promo_err = resolve_promo_by_code_or_id(evaluated, promo_code=promo_code, ma_km_raw=ma_km_raw)
+    promo_discount = 0
+    promo_label = None
+    if selected_promo:
+        if selected_promo["Eligible"]:
+            promo_discount = int(selected_promo["EstimatedDiscount"])
+            promo_label = f"{selected_promo['MaCode']} — {selected_promo['TenKM']}"
+        else:
+            promo_err = selected_promo["Reason"]
+
+    packages = available_redemption_packages(tier_min, current_points, card_active=card_active)
+    redeem_discount, redeem_err = validate_redemption_request(redeem_points, tier_min, current_points, card_active)
+    pricing = calculate_checkout_pricing(
+        subtotal=subtotal,
+        promo_discount=promo_discount,
+        member_rate_pct=member_rate,
+        redeem_discount=redeem_discount,
+        delivery_fee=delivery_fee,
+    )
+
+    return jsonify(
+        {
+            "member": member_info,
+            "promo_label": promo_label,
+            "promo_error": promo_err,
+            "selected_ma_km": int(selected_promo["MaKM"]) if (selected_promo and selected_promo["Eligible"]) else None,
+            "redeem_error": redeem_err,
+            "packages": packages,
+            "pricing": pricing,
+        }
     )
 
 
@@ -279,6 +374,10 @@ def create_online_order():
     card_brand = (request.form.get("card_brand") or CARD_BRANDS[0]).strip()
     card_holder = (request.form.get("card_holder") or "").strip()
     card_last4 = (request.form.get("card_last4") or "").strip()
+    promo_code = (request.form.get("promo_code") or "").strip()
+    ma_km_raw = (request.form.get("ma_km") or "").strip()
+    redeem_raw = (request.form.get("redeem_points") or "0").strip()
+    redeem_points = int(redeem_raw) if redeem_raw.isdigit() else 0
 
     if phuong_thuc_tt == "Thẻ ngân hàng" and (card_holder or card_last4):
         err_msg = validate_card_metadata(card_holder, card_last4)
@@ -355,6 +454,9 @@ def create_online_order():
             "card_brand": card_brand,
             "card_holder": card_holder,
             "card_last4": card_last4,
+            "promo_code": promo_code,
+            "ma_km": ma_km_raw,
+            "redeem_points": redeem_points,
         }
         session["recent_orders"] = recent
         session.modified = True
@@ -387,10 +489,40 @@ def order_payment(order_id: int):
 
     saved = saved or {}
     selected_method = normalize_payment_method(saved.get("method"))
-    ty_le = float(order.get("TyLeUuDai") or 0)
-    member_discount = round(int(order["TamTinh"]) * ty_le / 100)
+    subtotal = int(order["TamTinh"])
     delivery_fee = int(order["GiaoHang"]["PhiGiaoHang"]) if order.get("GiaoHang") else 0
-    payable_total = int(order["TamTinh"]) - member_discount + delivery_fee
+
+    try:
+        raw_promos = menu_model.list_invoice_promotions()
+        invoice_promos = evaluate_invoice_promotions(raw_promos, subtotal)
+    except AppDBError:
+        invoice_promos = []
+
+    saved_promo_code = saved.get("promo_code") or ""
+    saved_ma_km_raw = saved.get("ma_km") or ""
+    selected_promo, _ = resolve_promo_by_code_or_id(invoice_promos, promo_code=saved_promo_code, ma_km_raw=saved_ma_km_raw)
+    selected_ma_km = int(selected_promo["MaKM"]) if (selected_promo and selected_promo["Eligible"]) else None
+    promo_discount = int(selected_promo["EstimatedDiscount"]) if (selected_promo and selected_promo["Eligible"]) else 0
+
+    card_active = bool(order.get("MaThe")) and order.get("TrangThaiThe") == "Đang hoạt động"
+    tier_min = int(order.get("HangDiemToiThieu") or 0)
+    current_points = int(order.get("DiemTichLuy") or 0)
+    member_rate = float(order.get("TyLeUuDai") or 0) if card_active else 0.0
+    redemption_packages = available_redemption_packages(tier_min, current_points, card_active=card_active)
+
+    saved_redeem = int(saved.get("redeem_points") or 0)
+    redeem_discount, redeem_err = validate_redemption_request(saved_redeem, tier_min, current_points, card_active)
+    if redeem_err:
+        saved_redeem = 0
+        redeem_discount = 0
+
+    pricing = calculate_checkout_pricing(
+        subtotal=subtotal,
+        promo_discount=promo_discount,
+        member_rate_pct=member_rate,
+        redeem_discount=redeem_discount,
+        delivery_fee=delivery_fee,
+    )
 
     return render_template(
         "public/payment_checkout.html",
@@ -405,15 +537,22 @@ def order_payment(order_id: int):
         saved_card_brand=saved.get("card_brand") or CARD_BRANDS[0],
         saved_card_holder=saved.get("card_holder") or "",
         saved_card_last4=saved.get("card_last4") or "",
-        member_discount=member_discount,
+        invoice_promos=invoice_promos,
+        selected_ma_km=selected_ma_km,
+        saved_promo_code=saved_promo_code,
+        redemption_packages=redemption_packages,
+        saved_redeem=saved_redeem,
+        card_active=card_active,
+        pricing=pricing,
+        member_discount=pricing["GiamHangThanhVien"],
         delivery_fee=delivery_fee,
-        payable_total=payable_total,
+        payable_total=pricing["TongThanhToan"],
     )
 
 
 @public_bp.route("/orders/<int:order_id>/pay/confirm", methods=["POST"])
 def confirm_order_payment(order_id: int):
-    """Xác nhận thanh toán (Tiền mặt / Ngân hàng QR / Thẻ / Ví điện tử) gọi sp_LapHoaDon."""
+    """Xác nhận thanh toán (Tiền mặt / Ngân hàng QR / Thẻ / Ví) kèm khuyến mãi & đổi điểm theo hạng."""
     recent = session.get("recent_orders") if isinstance(session.get("recent_orders"), dict) else {}
     if str(order_id) not in recent and not current_user():
         flash("Phiên thanh toán cho đơn hàng này không hợp lệ hoặc đã hết hạn.", "danger")
@@ -424,6 +563,10 @@ def confirm_order_payment(order_id: int):
     card_holder = (request.form.get("card_holder") or "").strip()
     card_last4 = (request.form.get("card_last4") or "").strip()
     user_ref = (request.form.get("ma_tham_chieu") or request.form.get("ewallet_ref") or "").strip()
+    promo_code = (request.form.get("promo_code") or "").strip()
+    ma_km_raw = (request.form.get("ma_km") or "").strip()
+    redeem_raw = (request.form.get("redeem_points") or "0").strip()
+    redeem_points = int(redeem_raw) if redeem_raw.isdigit() else 0
 
     if method == "Thẻ ngân hàng":
         err_msg = validate_card_metadata(card_holder, card_last4)
@@ -432,6 +575,37 @@ def confirm_order_payment(order_id: int):
             return redirect(url_for("public.order_payment", order_id=order_id))
 
     try:
+        order = order_model.get_order_detail(order_id)
+        if not order:
+            flash(f"Không tìm thấy đơn hàng #{order_id}.", "warning")
+            return redirect(url_for("public.track_order"))
+
+        # Xử lý mã / lựa chọn khuyến mãi hóa đơn
+        ma_km: int | None = None
+        if promo_code or ma_km_raw:
+            raw_promos = menu_model.list_invoice_promotions()
+            evaluated = evaluate_invoice_promotions(raw_promos, int(order["TamTinh"]))
+            selected_promo, promo_err = resolve_promo_by_code_or_id(evaluated, promo_code=promo_code, ma_km_raw=ma_km_raw)
+            if promo_err:
+                flash(promo_err, "danger")
+                return redirect(url_for("public.order_payment", order_id=order_id))
+            if selected_promo:
+                ma_km = int(selected_promo["MaKM"])
+
+        # Kiểm tra điều kiện đổi điểm theo hạng mức trước khi lập hóa đơn
+        redeem_discount = 0
+        if redeem_points > 0:
+            card_active = bool(order.get("MaThe")) and order.get("TrangThaiThe") == "Đang hoạt động"
+            redeem_discount, redeem_err = validate_redemption_request(
+                redeem_points=redeem_points,
+                tier_min_points=int(order.get("HangDiemToiThieu") or 0),
+                current_points=int(order.get("DiemTichLuy") or 0),
+                card_active=card_active,
+            )
+            if redeem_err:
+                flash(redeem_err, "danger")
+                return redirect(url_for("public.order_payment", order_id=order_id))
+
         user = current_user()
         ma_nv_lap = int(user["MaNhanVien"]) if user else auth_model.get_default_online_cashier_id()
         ref = build_payment_reference(
@@ -445,10 +619,24 @@ def confirm_order_payment(order_id: int):
             ma_don_hang=order_id,
             ma_nhan_vien_lap=ma_nv_lap,
             phuong_thuc=method,
-            ma_km=None,
+            ma_km=ma_km,
             ma_tham_chieu=ref,
         )
+
+        applied_redeem = 0
+        if redeem_points > 0 and redeem_discount > 0 and order.get("MaThe"):
+            applied_redeem = billing_model.apply_member_point_redemption(
+                ma_hoa_don=ma_hd,
+                ma_the=int(order["MaThe"]),
+                redeem_points=redeem_points,
+                discount_vnd=redeem_discount,
+            )
+
         msg = f"Thanh toán ({method}) thành công! Hóa đơn #{ma_hd} đã được ghi nhận"
+        if ma_km:
+            msg += f" · Đã áp dụng KM{ma_km}"
+        if applied_redeem > 0:
+            msg += f" · Đổi {redeem_points} điểm (-{applied_redeem:,} đ)".replace(",", ".")
         if ref:
             msg += f" (Mã tham chiếu: {ref})"
         flash(msg + ".", "success")
@@ -484,15 +672,33 @@ def member_portal():
     phone = phone.strip()
     profile = None
     tiers: list[dict[str, Any]] = []
+    invoice_promos: list[dict[str, Any]] = []
+    redemption_packages = available_redemption_packages(0, 0, card_active=False)
     try:
         tiers = customer_model.list_tiers()
+        invoice_promos = evaluate_invoice_promotions(menu_model.list_invoice_promotions(), 10**9)
         if phone:
             profile = customer_model.get_customer_profile(phone)
-            if not profile:
+            if profile:
+                card_active = profile.get("TrangThaiThe") == "Đang hoạt động"
+                redemption_packages = available_redemption_packages(
+                    int(profile.get("DiemToiThieu") or 0),
+                    int(profile.get("DiemTichLuy") or 0),
+                    card_active=card_active,
+                )
+            else:
                 flash(f"Không tìm thấy khách hàng với số điện thoại {phone}. Bạn có thể đăng ký mới bên dưới.", "warning")
     except AppDBError as exc:
         flash(exc.message, "danger")
-    return render_template("public/member.html", phone=phone, profile=profile, tiers=tiers)
+    return render_template(
+        "public/member.html",
+        phone=phone,
+        profile=profile,
+        tiers=tiers,
+        tier_rules=TIER_REDEMPTION_TIERS,
+        invoice_promos=invoice_promos,
+        redemption_packages=redemption_packages,
+    )
 
 
 @public_bp.route("/member/register", methods=["POST"])
