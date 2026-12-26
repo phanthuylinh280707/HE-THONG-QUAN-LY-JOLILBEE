@@ -177,12 +177,15 @@
         </div>
 
         {% if order.HoaDon %}
+        {% set hd_vat = vat_breakdown(order.HoaDon.TongThanhToan) %}
         <div class="card border-0 shadow-sm rounded-4">
             <div class="card-header bg-success text-white fw-bold">Hóa đơn #{{ order.HoaDon.MaHoaDon }}</div>
             <div class="card-body small">
                 <div class="d-flex justify-content-between"><span>Tiền hàng:</span><strong>{{ order.HoaDon.TongTienHang|vnd }}</strong></div>
                 <div class="d-flex justify-content-between text-success"><span>Giảm giá:</span><strong>-{{ order.HoaDon.TienGiamGia|vnd }}</strong></div>
                 <div class="d-flex justify-content-between"><span>Phí giao:</span><strong>{{ order.HoaDon.PhiGiaoHang|vnd }}</strong></div>
+                <div class="d-flex justify-content-between text-muted"><span>Trước thuế:</span><span>{{ hd_vat.TienTruocThue|vnd }}</span></div>
+                <div class="d-flex justify-content-between text-muted"><span>Thuế GTGT (VAT {{ hd_vat.ThueSuatVAT }}%):</span><span>{{ hd_vat.TienThueVAT|vnd }}</span></div>
                 <hr class="my-2">
                 <div class="d-flex justify-content-between fs-6 text-danger"><span>Thanh toán:</span><strong>{{ order.HoaDon.TongThanhToan|vnd }}</strong></div>
                 {% for tt in order.ThanhToan %}

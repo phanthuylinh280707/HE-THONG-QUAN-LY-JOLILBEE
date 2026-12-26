@@ -13,6 +13,7 @@ from config import (
     ROLE_SERVER,
     ROLE_WAREHOUSE,
 )
+from models.billing_model import compute_vat_breakdown
 from routes.admin_routes import admin_bp
 from routes.auth_routes import auth_bp
 from routes.billing_routes import billing_bp
@@ -62,6 +63,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "current_user": current_user(),
             "cart_count": cart_count,
             "csrf_token": get_csrf_token,
+            "vat_breakdown": compute_vat_breakdown,
             "STORE_NAME": app.config["STORE_NAME"],
             "STORE_ADDRESS": app.config["STORE_ADDRESS"],
             "STORE_HOURS": app.config["STORE_HOURS"],

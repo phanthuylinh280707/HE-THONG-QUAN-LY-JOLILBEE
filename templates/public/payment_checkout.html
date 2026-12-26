@@ -47,6 +47,15 @@
                             {% if delivery_fee > 0 %}
                             <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ delivery_fee|vnd }}</th></tr>
                             {% endif %}
+                            {% set pay_vat = vat_breakdown(payable_total) %}
+                            <tr class="small text-muted">
+                                <th colspan="4" class="text-end fw-normal">Thành tiền trước thuế:</th>
+                                <th class="text-end fw-normal">{{ pay_vat.TienTruocThue|vnd }}</th>
+                            </tr>
+                            <tr class="small text-muted">
+                                <th colspan="4" class="text-end fw-normal">Thuế GTGT (VAT {{ pay_vat.ThueSuatVAT }}% — đã gồm trong giá):</th>
+                                <th class="text-end fw-normal">{{ pay_vat.TienThueVAT|vnd }}</th>
+                            </tr>
                             <tr class="table-warning">
                                 <th colspan="4" class="text-end fs-5">Tổng cần thanh toán:</th>
                                 <th class="text-end fs-5 text-danger">{{ payable_total|vnd }}</th>
