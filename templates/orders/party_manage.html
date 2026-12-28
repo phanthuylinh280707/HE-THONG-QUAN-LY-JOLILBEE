@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Quản lý Đặt tiệc &amp; Phòng VIP — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-stars text-danger"></i> Quản lý Lịch Đặt tiệc Phòng VIP &amp; Đối soát Cọc</h2>
+        <div class="text-muted small">Thu ngân / Quản lý kiểm tra tiền cọc MoMo, ZaloPay, ngân hàng và khóa lịch giữ Phòng VIP cho khách; Phục vụ chuẩn bị setup phòng &amp; món đặt trước.</div>
+    </div>
+    <a href="{{ url_for('public.vip_party') }}" class="btn btn-jb btn-sm"><i class="bi bi-plus-circle"></i> Tạo lịch đặt tiệc mới</a>
+</div>
+
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" name="q" value="{{ search }}" class="form-control form-control-sm" placeholder="Tìm mã tiệc (DT1), tên khách hoặc SĐT...">
+        </div>
+        <div class="col-md-4">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">Tất cả trạng thái lịch</option>
+                {% for st in statuses %}
+                <option value="{{ st }}" {% if selected_status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-jb btn-sm flex-fill">Lọc</button>
+            <a href="{{ url_for('order.manage_parties') }}" class="btn btn-outline-secondary btn-sm">Tất cả</a>
+        </div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã tiệc</th>
+                    <th>Khách &amp; Sự kiện</th>
+                    <th>Phòng VIP &amp; Thời gian</th>
+                    <th class="text-end">Báo giá &amp; Tiền cọc</th>
+                    <th>Trạng thái cọc / Lịch</th>
+                    <th>Xử lý &amp; Duyệt cọc</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('public.vip_party_detail', booking_id=b.MaDatTiec) }}" class="fw-bold text-danger text-decoration-none">#DT{{ b.MaDatTiec }}</a>
+                        <div class="text-muted">{{ b.SoMon }} món đặt trước</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ b.TenKhachHang }}</div>
+                        <div class="text-muted">{{ b.SoDienThoai }} · {{ b.SoKhach }} khách ({{ b.LoaiSuKien }})</div>
+                        {% if b.LuuYKhachHang %}<div class="text-danger">Lưu ý: {{ b.LuuYKhachHang }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ b.LoaiPhong }}</div>
+                        <div class="text-primary fw-semibold">{{ b.NgayToChuc|d }} · {{ b.GioBatDau }} ({{ b.ThoiLuongGio }}h)</div>
+                        <div class="text-muted text-truncate" style="max-width:230px;" title="{{ b.DichVuDaChon }}">{{ b.DichVuDaChon }}</div>
+                    </td>
+                    <td class="text-end">
+                        <div>Tổng: <strong>{{ b.TongBaoGia|vnd }}</strong></div>
+                        <div class="text-danger fw-bold">Cọc ({{ b.TyLeCocPhanTram }}%): {{ b.SoTienCoc|vnd }}</div>
+                        <div class="text-muted">{{ b.PhuongThucCoc }}{% if b.MaGiaoDichCoc %} · <code>{{ b.MaGiaoDichCoc }}</code>{% endif %}</div>
+                    </td>
+                    <td>
+                        <span class="badge bg-{{ b.TrangThaiCoc|badge }} mb-1">{{ b.TrangThaiCoc }}</span><br>
+                        <span class="badge bg-{{ b.TrangThaiLich|badge }}">{{ b.TrangThaiLich }}</span>
+                    </td>
+                    <td style="min-width:230px;">
+                        {% if b.TrangThaiCoc == 'Chờ xác nhận cọc' and b.TrangThaiLich != 'Đã hủy' %}
+                        <form method="post" action="{{ url_for('order.update_party_booking_staff', booking_id=b.MaDatTiec) }}" class="mb-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="trang_thai_coc" value="Đã nhận cọc">
+                            <input type="hidden" name="trang_thai_lich" value="Đã giữ phòng VIP">
+                            <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">
+                                <i class="bi bi-check-circle-fill"></i> Đã nhận cọc &amp; Giữ phòng VIP
+                            </button>
+                        </form>
+                        {% endif %}
+                        <form method="post" action="{{ url_for('order.update_party_booking_staff', booking_id=b.MaDatTiec) }}" class="d-flex gap-1">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <select name="trang_thai_lich" class="form-select form-select-sm">
+                                {% for st in statuses %}
+                                <option value="{{ st }}" {% if st == b.TrangThaiLich %}selected{% endif %}>{{ st }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Lưu</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Chưa có lịch đặt tiệc Phòng VIP nào.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

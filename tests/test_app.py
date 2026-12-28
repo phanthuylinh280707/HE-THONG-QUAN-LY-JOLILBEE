@@ -1020,6 +1020,133 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(api_res.status_code, 200)
         self.assertEqual(api_res.get_json()["summary"]["Trong"], 1)
 
+    # --- 14. Mã QR Ví MoMo/ZaloPay & Đặt bàn trước Phòng VIP kèm gọi món và cọc ---
+
+    def test_momo_and_zalopay_qr_payment_code_generation(self) -> None:
+        from utils.payment import build_ewallet_payment_info, build_payment_reference
+
+        momo = build_ewallet_payment_info("MOMO", "DH88", 108000, "JOLLIBEE DH88")
+        self.assertEqual(momo["payment_code"], "MOMO-DH88-108000")
+        self.assertIn("<svg", momo["qr_svg"])
+        self.assertIn("#a50064", momo["qr_svg"])
+
+        zlp = build_ewallet_payment_info("ZALOPAY", "DH88", 108000, "JOLLIBEE DH88")
+        self.assertEqual(zlp["payment_code"], "ZLP-DH88-108000")
+        self.assertIn("<svg", zlp["qr_svg"])
+        self.assertIn("#0068ff", zlp["qr_svg"])
+
+        self.assertTrue(build_payment_reference("Ví điện tử", 88, ewallet_provider="MOMO").startswith("MOMO-"))
+        self.assertTrue(build_payment_reference("Ví điện tử", 88, ewallet_provider="ZALOPAY").startswith("ZLP-"))
+
+    def test_vip_party_quote_calculation_with_vat_and_deposit(self) -> None:
+        from utils.party import calculate_party_quote
+
+        quote = calculate_party_quote(
+            room_code_or_name="VIP1",
+            service_codes=["DECOR", "MASCOT"],
+            food_items=[{"SoLuong": 10, "DonGia": 50000}],
+            deposit_pct=30,
+            vat_rate_pct=8.0,
+        )
+        # Phòng 500k + Dịch vụ 1.100k + Món ăn 500k = 2.100k; VAT 8% = 168k -> Tổng 2.268k; Cọc 30% = 680.400đ
+        self.assertEqual(quote["TienPhongVIP"], 500000)
+        self.assertEqual(quote["TienDichVu"], 1100000)
+        self.assertEqual(quote["TienMonAn"], 500000)
+        self.assertEqual(quote["TienThueVAT"], 168000)
+        self.assertEqual(quote["TongBaoGia"], 2268000)
+        self.assertEqual(quote["SoTienCoc"], 680400)
+        self.assertEqual(quote["SoTienConLai"], 1587600)
+
+    @patch("models.party_model.staff_update_party_booking")
+    @patch("models.party_model.list_party_bookings", return_value=[])
+    @patch("models.party_model.submit_customer_deposit_ref")
+    @patch("models.party_model.get_party_booking")
+    @patch("models.party_model.create_party_booking", return_value=7)
+    @patch("models.customer_model.find_customer_by_phone", return_value=None)
+    @patch("models.menu_model.list_combos", return_value=[{"MaCombo": 1, "TenCombo": "Combo Gà 2 miếng", "GiaCombo": 89000}])
+    @patch("models.menu_model.list_products", return_value=[{"MaSP": 1, "TenSP": "Gà giòn", "DonGia": 39000}])
+    def test_vip_party_booking_flow_deposit_and_staff_rbac(
+        self, _m_sp, _m_cb, _m_kh, mock_create, mock_get, mock_dep, _m_list, mock_staff_upd
+    ) -> None:
+        mock_get.return_value = {
+            "MaDatTiec": 7,
+            "TenKhachHang": "Nguyễn Thị Ngọc Huyền",
+            "SoDienThoai": "0888717607",
+            "Email": None,
+            "LoaiPhong": "Phòng VIP 1 — Sinh nhật Gia đình (10–20 khách)",
+            "NgayToChuc": date(2027, 1, 10),
+            "GioBatDau": "18:00",
+            "ThoiLuongGio": 2,
+            "SoKhach": 18,
+            "LoaiSuKien": "Sinh nhật bé",
+            "DichVuDaChon": "Trang trí Backdrop (600.000đ)",
+            "TienPhongVIP": 500000,
+            "TienDichVu": 600000,
+            "TienMonAn": 890000,
+            "TienThueVAT": 159200,
+            "TongBaoGia": 2149200,
+            "TyLeCocPhanTram": 30,
+            "SoTienCoc": 644760,
+            "SoTienConLai": 1504440,
+            "PhuongThucCoc": "Ví MoMo",
+            "MaGiaoDichCoc": None,
+            "TrangThaiCoc": "Chờ xác nhận cọc",
+            "TrangThaiLich": "Chờ xác nhận",
+            "LuuYKhachHang": "Bé Minh Anh 6 tuổi",
+            "MonAn": [{"STT": 1, "TenMon": "[Combo] Combo Gà 2 miếng", "SoLuong": 10, "DonGia": 89000, "ThanhTien": 890000, "GhiChuMon": "Không cay"}],
+        }
+
+        # 1. Trang đặt tiệc công khai hiển thị đủ Phòng VIP, dịch vụ, thực đơn & bảng báo giá
+        res_get = self.client.get("/party")
+        self.assertEqual(res_get.status_code, 200)
+        self.assertIn("Phòng VIP 1", res_get.get_data(as_text=True))
+
+        # 2. Khách đặt phòng VIP kèm gọi 10 combo tiệc -> redirect sang phiếu báo giá & QR đặt cọc #DT7
+        res_post = self.client.post(
+            "/party",
+            data={
+                "ten_khach": "Nguyễn Thị Ngọc Huyền",
+                "sdt": "0888717607",
+                "room_code": "VIP1",
+                "ngay_to_chuc": "2027-01-10",
+                "gio_bat_dau": "18:00",
+                "thoi_luong_gio": "2",
+                "so_khach": "18",
+                "loai_su_kien": "Sinh nhật bé",
+                "services[]": ["DECOR"],
+                "party_cb_1": "10",
+                "note_cb_1": "Không cay",
+                "ty_le_coc": "30",
+                "phuong_thuc_coc": "Ví MoMo",
+                "luu_y": "Bé Minh Anh 6 tuổi",
+            },
+        )
+        self.assertEqual(res_post.status_code, 302)
+        self.assertIn("/party/7", res_post.location)
+        mock_create.assert_called_once()
+
+        # 3. Trang chi tiết báo giá hiển thị mã QR MoMo & ZaloPay cho khoản tiền cọc
+        detail_res = self.client.get("/party/7")
+        self.assertEqual(detail_res.status_code, 200)
+        html = detail_res.get_data(as_text=True)
+        self.assertIn("MOMO-COCDT7-644760", html)
+        self.assertIn("ZLP-COCDT7-644760", html)
+
+        # 4. Khách gửi xác nhận mã giao dịch cọc
+        dep_res = self.client.post("/party/7/deposit", data={"ma_giao_dich_coc": "MOMO-COCDT7-644760", "phuong_thuc_coc": "Ví MoMo"})
+        self.assertEqual(dep_res.status_code, 302)
+        mock_dep.assert_called_once_with(7, "MOMO-COCDT7-644760", phuong_thuc="Ví MoMo")
+
+        # 5. Phân quyền nội bộ: Bếp bị chặn 403, Thu ngân duyệt cọc & giữ phòng VIP -> 302
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        self.assertEqual(self.client.get("/party/manage").status_code, 403)
+
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.get("/party/manage").status_code, 200)
+        upd_res = self.client.post("/party/7/staff-update", data={"trang_thai_coc": "Đã nhận cọc", "trang_thai_lich": "Đã giữ phòng VIP"})
+        self.assertEqual(upd_res.status_code, 302)
+        mock_staff_upd.assert_called_once_with(7, 2, trang_thai_coc="Đã nhận cọc", trang_thai_lich="Đã giữ phòng VIP")
+
 
 if __name__ == "__main__":
     unittest.main()

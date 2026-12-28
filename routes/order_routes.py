@@ -17,9 +17,10 @@ from config import (
     SERVICE_TYPES,
     TABLE_STATUSES,
 )
-from models import auth_model, billing_model, customer_model, inventory_model, menu_model, order_model, table_model
+from models import auth_model, billing_model, customer_model, inventory_model, menu_model, order_model, party_model, table_model
 from utils.auth import current_user, role_required
 from utils.db import AppDBError
+from utils.party import PARTY_BOOKING_STATUSES, PARTY_DEPOSIT_STATUSES
 from utils.payment import build_payment_reference
 
 order_bp = Blueprint("order", __name__)
@@ -549,3 +550,45 @@ def api_tables_status():
         return jsonify({"summary": summary, "tables": payload})
     except AppDBError as exc:
         return jsonify({"error": exc.message}), 500
+
+
+# --- Quản lý lịch Đặt tiệc Phòng VIP & Duyệt cọc (Thu ngân / Phục vụ / Quản lý) ---
+
+
+@order_bp.route("/party/manage")
+@role_required(ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER)
+def manage_parties():
+    selected_status = (request.args.get("status") or "").strip()
+    search = (request.args.get("q") or "").strip()
+    try:
+        bookings = party_model.list_party_bookings(status=selected_status or None, phone_or_id=search or None)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        bookings = []
+    return render_template(
+        "orders/party_manage.html",
+        bookings=bookings,
+        statuses=PARTY_BOOKING_STATUSES,
+        deposit_statuses=PARTY_DEPOSIT_STATUSES,
+        selected_status=selected_status,
+        search=search,
+    )
+
+
+@order_bp.route("/party/<int:booking_id>/staff-update", methods=["POST"])
+@role_required(ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER)
+def update_party_booking_staff(booking_id: int):
+    user = current_user()
+    trang_thai_coc = (request.form.get("trang_thai_coc") or "").strip() or None
+    trang_thai_lich = (request.form.get("trang_thai_lich") or "").strip() or None
+    try:
+        party_model.staff_update_party_booking(
+            booking_id,
+            int(user["MaNhanVien"]),
+            trang_thai_coc=trang_thai_coc,
+            trang_thai_lich=trang_thai_lich,
+        )
+        flash(f"Đã cập nhật lịch đặt tiệc Phòng VIP #DT{booking_id}.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("order.manage_parties"))

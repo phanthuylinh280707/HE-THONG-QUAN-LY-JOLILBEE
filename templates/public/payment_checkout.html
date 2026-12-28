@@ -98,6 +98,53 @@
         </div>
     </div>
 
+    {% if order.HoaDon and selected_method in ['Ví điện tử', 'Quét mã QR'] %}
+    <!-- Hiển thị ngay mã QR MoMo / ZaloPay / Ngân hàng ngay cả khi đã xuất hóa đơn VAT lúc đặt món -->
+    <div class="col-lg-5">
+        {% if selected_method == 'Ví điện tử' %}
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header text-white fw-bold" style="background: {{ momo_info.color if selected_ewallet == 'MOMO' else zalopay_info.color }};" id="issuedWalletHeader">
+                <i class="bi bi-qr-code-scan"></i> Quét mã QR thanh toán Ví điện tử (MoMo / ZaloPay)
+            </div>
+            <div class="card-body small">
+                <div class="btn-group w-100 mb-3" role="group">
+                    <button type="button" class="btn btn-sm fw-semibold ewallet-tab-btn {{ 'text-white' if selected_ewallet == 'MOMO' else 'btn-outline-secondary' }}" data-wallet="MOMO" style="{% if selected_ewallet == 'MOMO' %}background:#a50064;border-color:#a50064;{% endif %}">Ví MoMo</button>
+                    <button type="button" class="btn btn-sm fw-semibold ewallet-tab-btn {{ 'text-white' if selected_ewallet == 'ZALOPAY' else 'btn-outline-secondary' }}" data-wallet="ZALOPAY" style="{% if selected_ewallet == 'ZALOPAY' %}background:#0068ff;border-color:#0068ff;{% endif %}">Ví ZaloPay</button>
+                </div>
+
+                {% for w in [momo_info, zalopay_info] %}
+                <div class="ewallet-qr-pane {% if w.code != selected_ewallet %}d-none{% endif %}" data-wallet-pane="{{ w.code }}">
+                    <div class="text-center p-3 bg-light rounded-4 border mb-3">
+                        <div class="d-inline-block p-2 bg-white rounded-3 shadow-sm">{{ w.qr_svg|safe }}</div>
+                        <div class="mt-2 fw-bold" style="color: {{ w.color }};">{{ w.name }} — {{ w.amount|vnd }}</div>
+                        <div class="mt-1">
+                            Mã thanh toán: <code class="fs-6 fw-bold" style="color: {{ w.color }};">{{ w.payment_code }}</code>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1 copy-pay-code" data-copy="{{ w.payment_code }}">Sao chép</button>
+                        </div>
+                    </div>
+                    <div class="mb-1"><strong>SĐT / Ví nhận:</strong> <code>{{ w.phone }}</code></div>
+                    <div class="mb-1"><strong>Chủ tài khoản:</strong> {{ w.account_holder }}</div>
+                    <div class="mb-1"><strong>Nội dung chuyển:</strong> <code class="fw-bold text-primary">{{ w.transfer_content }}</code></div>
+                    <div class="text-muted mt-2">{{ w.guide }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-bank2"></i> Mã QR chuyển khoản ngân hàng</div>
+            <div class="card-body small">
+                <div><strong>Ngân hàng:</strong> {{ bank_info.bank_name }}</div>
+                <div><strong>Số tài khoản:</strong> <code class="fs-6 text-danger fw-bold">{{ bank_info.account_number }}</code></div>
+                <div><strong>Chủ tài khoản:</strong> {{ bank_info.account_holder }}</div>
+                <div><strong>Số tiền (gồm VAT):</strong> <strong class="text-danger">{{ payable_total|vnd }}</strong></div>
+                <div><strong>Nội dung CK:</strong> <code class="text-primary fw-bold">{{ transfer_content }}</code></div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {% if not order.HoaDon %}
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm rounded-4">
@@ -212,11 +259,32 @@
                         </div>
                     </div>
 
-                    <!-- Khối Ví điện tử -->
+                    <!-- Khối Ví điện tử MoMo / ZaloPay có mã QR & mã thanh toán -->
                     <div class="pay-panel-ewallet border rounded-3 p-3 bg-light mb-3 {% if selected_method != 'Ví điện tử' %}d-none{% endif %}">
-                        <div class="fw-bold text-danger mb-2"><i class="bi bi-wallet2"></i> Thanh toán qua Ví điện tử (MoMo / ZaloPay)</div>
-                        <div class="small text-muted mb-2">Chuyển đúng số tiền <strong>{{ payable_total|vnd }}</strong> với lời nhắn <code>{{ transfer_content }}</code>.</div>
-                        <input type="text" name="ewallet_ref" class="form-control form-control-sm" placeholder="Mã giao dịch ví (tùy chọn)">
+                        <div class="fw-bold mb-2" style="color:#a50064;"><i class="bi bi-wallet2"></i> Thanh toán Ví điện tử (MoMo / ZaloPay)</div>
+                        <input type="hidden" name="ewallet_provider" id="ewalletProviderInput" value="{{ selected_ewallet }}">
+                        <div class="btn-group w-100 mb-3" role="group">
+                            <button type="button" class="btn btn-sm fw-semibold ewallet-tab-btn {{ 'text-white' if selected_ewallet == 'MOMO' else 'btn-outline-secondary' }}" data-wallet="MOMO" style="{% if selected_ewallet == 'MOMO' %}background:#a50064;border-color:#a50064;{% endif %}">Ví MoMo</button>
+                            <button type="button" class="btn btn-sm fw-semibold ewallet-tab-btn {{ 'text-white' if selected_ewallet == 'ZALOPAY' else 'btn-outline-secondary' }}" data-wallet="ZALOPAY" style="{% if selected_ewallet == 'ZALOPAY' %}background:#0068ff;border-color:#0068ff;{% endif %}">Ví ZaloPay</button>
+                        </div>
+
+                        {% for w in [momo_info, zalopay_info] %}
+                        <div class="ewallet-qr-pane small {% if w.code != selected_ewallet %}d-none{% endif %}" data-wallet-pane="{{ w.code }}">
+                            <div class="text-center p-2 bg-white rounded-3 border mb-2">
+                                {{ w.qr_svg|safe }}
+                                <div class="fw-bold mt-1" style="color: {{ w.color }};">{{ w.name }} — {{ w.amount|vnd }}</div>
+                                <div class="mt-1">
+                                    Mã TT: <code class="fw-bold" style="color: {{ w.color }};">{{ w.payment_code }}</code>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1 copy-pay-code" data-copy="{{ w.payment_code }}">Sao chép</button>
+                                </div>
+                            </div>
+                            <div><strong>SĐT/Ví nhận:</strong> <code>{{ w.phone }}</code> — {{ w.account_holder }}</div>
+                            <div><strong>Nội dung chuyển:</strong> <code class="text-primary fw-bold">{{ w.transfer_content }}</code></div>
+                            <div class="text-muted mt-1 mb-2">{{ w.guide }}</div>
+                        </div>
+                        {% endfor %}
+                        <label class="form-label small fw-semibold mb-1">Mã giao dịch MoMo / ZaloPay (tùy chọn)</label>
+                        <input type="text" name="ewallet_ref" class="form-control form-control-sm" placeholder="VD: MOMO... hoặc ZLP... (để trống hệ thống tự sinh)">
                     </div>
 
                     <div class="d-grid gap-2">
@@ -249,5 +317,36 @@ if (sel) {
     sel.addEventListener("change", syncPanels);
     syncPanels();
 }
+
+document.querySelectorAll(".ewallet-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const w = btn.getAttribute("data-wallet") || "MOMO";
+        const inp = document.getElementById("ewalletProviderInput");
+        if (inp) inp.value = w;
+        const color = w === "ZALOPAY" ? "#0068ff" : "#a50064";
+        const hdr = document.getElementById("issuedWalletHeader");
+        if (hdr) hdr.style.background = color;
+        document.querySelectorAll(".ewallet-tab-btn").forEach((b) => {
+            const active = b.getAttribute("data-wallet") === w;
+            b.className = "btn btn-sm fw-semibold ewallet-tab-btn " + (active ? "text-white" : "btn-outline-secondary");
+            b.style.background = active ? color : "";
+            b.style.borderColor = active ? color : "";
+        });
+        document.querySelectorAll(".ewallet-qr-pane").forEach((pane) => {
+            pane.classList.toggle("d-none", pane.getAttribute("data-wallet-pane") !== w);
+        });
+    });
+});
+
+document.querySelectorAll(".copy-pay-code").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+        const txt = btn.getAttribute("data-copy") || "";
+        try {
+            await navigator.clipboard.writeText(txt);
+            btn.textContent = "Đã chép!";
+            setTimeout(() => { btn.textContent = "Sao chép"; }, 1800);
+        } catch (_e) {}
+    });
+});
 </script>
 {% endblock %}

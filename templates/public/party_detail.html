@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Báo giá &amp; Đặt cọc Phòng VIP #DT{{ booking.MaDatTiec }} — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    <a href="{{ url_for('public.vip_party') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Đặt thêm lịch tiệc khác</a>
+    <button onclick="window.print()" class="btn btn-jb btn-sm"><i class="bi bi-printer-fill"></i> In Phiếu Báo Giá &amp; Đặt Tiệc</button>
+</div>
+
+<div class="row g-4">
+    <!-- Trái: Phiếu Báo Giá chi tiết Phòng VIP -->
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-danger text-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                <div>
+                    <div class="fw-bold fs-5">PHIẾU BÁO GIÁ &amp; ĐẶT PHÒNG VIP #DT{{ booking.MaDatTiec }}</div>
+                    <div class="small text-white-50">{{ STORE_NAME }} · MST: {{ STORE_TAX_CODE }}</div>
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-{{ booking.TrangThaiLich|badge }}">{{ booking.TrangThaiLich }}</span>
+                    <span class="badge bg-{{ booking.TrangThaiCoc|badge }}">{{ booking.TrangThaiCoc }}</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 small mb-3">
+                    <div class="col-sm-6">
+                        <div><strong>Khách hàng:</strong> {{ booking.TenKhachHang }}</div>
+                        <div><strong>Số điện thoại:</strong> {{ booking.SoDienThoai }}</div>
+                        {% if booking.Email %}<div><strong>Email:</strong> {{ booking.Email }}</div>{% endif %}
+                    </div>
+                    <div class="col-sm-6 text-sm-end">
+                        <div><strong>Phòng VIP:</strong> <span class="text-danger fw-bold">{{ booking.LoaiPhong }}</span></div>
+                        <div><strong>Thời gian:</strong> {{ booking.NgayToChuc|d }} lúc <strong>{{ booking.GioBatDau }}</strong> ({{ booking.ThoiLuongGio }} giờ)</div>
+                        <div><strong>Quy mô:</strong> {{ booking.SoKhach }} khách · {{ booking.LoaiSuKien }}</div>
+                    </div>
+                </div>
+
+                <div class="p-3 bg-light rounded-3 small mb-3">
+                    <div><strong>Dịch vụ tổ chức tiệc đã chọn:</strong> {{ booking.DichVuDaChon }}</div>
+                    {% if booking.LuuYKhachHang %}
+                    <div class="mt-1 text-danger"><strong>Lưu ý của khách:</strong> {{ booking.LuuYKhachHang }}</div>
+                    {% endif %}
+                </div>
+
+                <h6 class="fw-bold small mb-2">Thực đơn món ăn &amp; Combo đặt trước</h6>
+                <div class="table-responsive mb-3">
+                    <table class="table table-bordered table-sm small mb-0">
+                        <thead class="table-light"><tr><th>#</th><th>Tên món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá</th><th class="text-end">Thành tiền</th></tr></thead>
+                        <tbody>
+                            {% for m in booking.MonAn %}
+                            <tr>
+                                <td>{{ m.STT }}</td>
+                                <td>{{ m.TenMon }}{% if m.GhiChuMon %} <em class="text-muted">({{ m.GhiChuMon }})</em>{% endif %}</td>
+                                <td class="text-center">{{ m.SoLuong }}</td>
+                                <td class="text-end">{{ m.DonGia|vnd }}</td>
+                                <td class="text-end fw-semibold">{{ m.ThanhTien|vnd }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="row justify-content-end">
+                    <div class="col-sm-8">
+                        <table class="table table-sm table-borderless small mb-0">
+                            <tr><td>Phí thuê Phòng VIP:</td><td class="text-end fw-semibold">{{ booking.TienPhongVIP|vnd }}</td></tr>
+                            <tr><td>Tổng phí dịch vụ tiệc:</td><td class="text-end fw-semibold">{{ booking.TienDichVu|vnd }}</td></tr>
+                            <tr><td>Tổng tiền món ăn đặt trước:</td><td class="text-end fw-semibold">{{ booking.TienMonAn|vnd }}</td></tr>
+                            <tr><td class="text-primary">Thuế GTGT (VAT 8%):</td><td class="text-end text-primary fw-semibold">+{{ booking.TienThueVAT|vnd }}</td></tr>
+                            <tr class="border-top fs-6 fw-bold text-danger"><td>TỔNG BÁO GIÁ TRỌN GÓI:</td><td class="text-end">{{ booking.TongBaoGia|vnd }}</td></tr>
+                            <tr class="table-warning fw-bold text-danger"><td>Tiền cọc bắt buộc ({{ booking.TyLeCocPhanTram }}%):</td><td class="text-end fs-6">{{ booking.SoTienCoc|vnd }}</td></tr>
+                            <tr><td>Còn lại thanh toán sau tiệc:</td><td class="text-end fw-semibold">{{ booking.SoTienConLai|vnd }}</td></tr>
+                        </table>
+                    </div>
+                </div>
+
+                {% if booking.MaGiaoDichCoc %}
+                <div class="alert alert-info py-2 px-3 small mt-3 mb-0">
+                    <i class="bi bi-check-circle"></i> Mã giao dịch cọc đã gửi: <code>{{ booking.MaGiaoDichCoc }}</code> ({{ booking.PhuongThucCoc }}) — Trạng thái: <strong>{{ booking.TrangThaiCoc }}</strong>.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Phải: Thanh toán Đặt cọc Phòng VIP (MoMo / ZaloPay / Ngân hàng có mã QR) -->
+    <div class="col-lg-5 no-print">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-warning text-dark fw-bold py-3">
+                <i class="bi bi-shield-lock-fill text-danger"></i> Đặt cọc giữ Phòng VIP: {{ booking.SoTienCoc|vnd }} ({{ booking.TyLeCocPhanTram }}%)
+            </div>
+            <div class="card-body small">
+                {% if booking.TrangThaiCoc == 'Đã nhận cọc' %}
+                    <div class="alert alert-success mb-0">
+                        <i class="bi bi-check-circle-fill"></i> Cửa hàng đã xác nhận nhận đủ tiền cọc <strong>{{ booking.SoTienCoc|vnd }}</strong> và đã khóa giữ <strong>{{ booking.LoaiPhong }}</strong> cho quý khách!
+                    </div>
+                {% else %}
+                    <div class="btn-group w-100 mb-3" role="group">
+                        <button type="button" class="btn btn-sm fw-semibold text-white dep-tab-btn" data-tab="MOMO" style="background:#a50064;border-color:#a50064;">Ví MoMo</button>
+                        <button type="button" class="btn btn-sm fw-semibold btn-outline-secondary dep-tab-btn" data-tab="ZALOPAY">Ví ZaloPay</button>
+                        <button type="button" class="btn btn-sm fw-semibold btn-outline-secondary dep-tab-btn" data-tab="BANK">Ngân hàng</button>
+                    </div>
+
+                    {% for w in [momo_deposit, zalopay_deposit] %}
+                    <div class="dep-pane {% if w.code != 'MOMO' %}d-none{% endif %}" data-dep-pane="{{ w.code }}">
+                        <div class="text-center p-3 bg-light rounded-4 border mb-3">
+                            <div class="d-inline-block p-2 bg-white rounded-3 shadow-sm">{{ w.qr_svg|safe }}</div>
+                            <div class="fw-bold mt-2" style="color: {{ w.color }};">{{ w.name }} — Cọc {{ w.amount|vnd }}</div>
+                            <div class="mt-1">
+                                Mã cọc: <code class="fw-bold" style="color: {{ w.color }};">{{ w.payment_code }}</code>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1 copy-dep-code" data-copy="{{ w.payment_code }}">Sao chép</button>
+                            </div>
+                        </div>
+                        <div><strong>SĐT / Ví nhận:</strong> <code>{{ w.phone }}</code> — {{ w.account_holder }}</div>
+                        <div><strong>Nội dung chuyển cọc:</strong> <code class="text-primary fw-bold">{{ w.transfer_content }}</code></div>
+                        <div class="text-muted mt-1 mb-3">{{ w.guide }}</div>
+                    </div>
+                    {% endfor %}
+
+                    <div class="dep-pane d-none" data-dep-pane="BANK">
+                        <div class="p-3 bg-light rounded-4 border mb-3">
+                            <div class="fw-bold text-danger mb-1"><i class="bi bi-bank2"></i> Chuyển khoản Ngân hàng giữ Phòng VIP</div>
+                            <div><strong>Ngân hàng:</strong> {{ bank_info.bank_name }}</div>
+                            <div><strong>Số tài khoản:</strong> <code class="fs-6 text-danger fw-bold">{{ bank_info.account_number }}</code></div>
+                            <div><strong>Chủ TK:</strong> {{ bank_info.account_holder }}</div>
+                            <div><strong>Số tiền cọc:</strong> <strong class="text-danger">{{ booking.SoTienCoc|vnd }}</strong></div>
+                            <div><strong>Nội dung CK:</strong> <code class="text-primary fw-bold">{{ deposit_content }}</code></div>
+                        </div>
+                    </div>
+
+                    <form method="post" action="{{ url_for('public.vip_party_confirm_deposit', booking_id=booking.MaDatTiec) }}" class="border-top pt-3">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold">Phương thức bạn đã chuyển cọc</label>
+                            <select name="phuong_thuc_coc" id="depMethodSelect" class="form-select form-select-sm">
+                                {% for dm in deposit_methods %}
+                                <option value="{{ dm }}" {% if dm == booking.PhuongThucCoc %}selected{% endif %}>{{ dm }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Mã giao dịch cọc (MoMo / ZaloPay / Ngân hàng)</label>
+                            <input type="text" name="ma_giao_dich_coc" id="depRefInput" value="{{ booking.MaGiaoDichCoc or momo_deposit.payment_code }}" class="form-control form-control-sm" required>
+                        </div>
+                        <button type="submit" class="btn btn-jb w-100 fw-semibold">
+                            <i class="bi bi-check2-circle"></i> Xác nhận đã chuyển tiền cọc giữ phòng
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll(".dep-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const tab = btn.getAttribute("data-tab") || "MOMO";
+        const colors = { MOMO: "#a50064", ZALOPAY: "#0068ff", BANK: "#c8102e" };
+        document.querySelectorAll(".dep-tab-btn").forEach((b) => {
+            const t = b.getAttribute("data-tab");
+            const active = t === tab;
+            b.className = "btn btn-sm fw-semibold dep-tab-btn " + (active ? "text-white" : "btn-outline-secondary");
+            b.style.background = active ? colors[t] : "";
+            b.style.borderColor = active ? colors[t] : "";
+        });
+        document.querySelectorAll(".dep-pane").forEach((p) => {
+            p.classList.toggle("d-none", p.getAttribute("data-dep-pane") !== tab);
+        });
+        const sel = document.getElementById("depMethodSelect");
+        const ref = document.getElementById("depRefInput");
+        if (sel) {
+            if (tab === "MOMO") sel.value = "Ví MoMo";
+            else if (tab === "ZALOPAY") sel.value = "Ví ZaloPay";
+            else sel.value = "Chuyển khoản ngân hàng (QR)";
+        }
+        if (ref) {
+            if (tab === "MOMO") ref.value = "{{ momo_deposit.payment_code }}";
+            else if (tab === "ZALOPAY") ref.value = "{{ zalopay_deposit.payment_code }}";
+            else ref.value = "BANK-COCDT{{ booking.MaDatTiec }}";
+        }
+    });
+});
+document.querySelectorAll(".copy-dep-code").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(btn.getAttribute("data-copy") || "");
+            btn.textContent = "Đã chép!";
+            setTimeout(() => { btn.textContent = "Sao chép"; }, 1800);
+        } catch (_e) {}
+    });
+});
+</script>
+{% endblock %}

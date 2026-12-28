@@ -40,6 +40,9 @@ document.addEventListener("DOMContentLoaded", () => {
         document.querySelectorAll(".cart-pay-card").forEach((el) => {
             el.classList.toggle("d-none", selected !== "Thẻ ngân hàng");
         });
+        document.querySelectorAll(".cart-pay-ewallet").forEach((el) => {
+            el.classList.toggle("d-none", selected !== "Ví điện tử");
+        });
     };
     if (payRadios.length > 0) {
         payRadios.forEach((el) => el.addEventListener("change", togglePaymentFields));
