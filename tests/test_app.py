@@ -1147,6 +1147,107 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(upd_res.status_code, 302)
         mock_staff_upd.assert_called_once_with(7, 2, trang_thai_coc="Đã nhận cọc", trang_thai_lich="Đã giữ phòng VIP")
 
+    # --- 15. Thời khóa biểu ca tuần, Xin nghỉ/Thay ca, Xuất Excel & Bàn giao chuyển ca tự động ---
+
+    def test_weekly_schedule_excel_export_builder(self) -> None:
+        from models.auth_model import get_week_bounds
+        from utils.exporters import build_weekly_schedule_excel
+
+        week = get_week_bounds("2026-12-28")
+        shifts = [{"MaCa": 1, "TenCa": "Ca sáng", "GioBatDau": "08:00:00", "GioKetThuc": "14:00:00"}]
+        day0 = week["days"][0]["iso"]
+        entry_leave = {
+            "MaPhanCong": 10,
+            "NgayLam": date(2026, 12, 28),
+            "TenCa": "Ca sáng",
+            "HoTen": "Trần Thị Mai",
+            "TenChucVu": "Thu ngân",
+            "LaTruongCa": 1,
+            "TrangThaiCa": "Xin nghỉ",
+            "GhiChu": "Ốm đột xuất",
+            "TenNguoiThayThe": "Nguyễn Thị Kim Anh",
+        }
+        entry_sub = {
+            "MaPhanCong": 11,
+            "NgayLam": date(2026, 12, 28),
+            "TenCa": "Ca sáng",
+            "HoTen": "Nguyễn Thị Kim Anh",
+            "TenChucVu": "Thu ngân",
+            "LaTruongCa": 1,
+            "TrangThaiCa": "Trực thay",
+            "GhiChu": "Trực thay Trần Thị Mai",
+            "TenNguoiThayThe": None,
+        }
+        timetable = {
+            "week": week,
+            "shifts": shifts,
+            "grid": {1: {d["iso"]: ([entry_leave, entry_sub] if d["iso"] == day0 else []) for d in week["days"]}},
+            "staff_summary": [
+                {"HoTen": "Nguyễn Thị Kim Anh", "TenChucVu": "Thu ngân", "DiLam": 3, "TrucThay": 1, "XinNghi": 0, "ThucTe": 4},
+                {"HoTen": "Trần Thị Mai", "TenChucVu": "Thu ngân", "DiLam": 2, "TrucThay": 0, "XinNghi": 1, "ThucTe": 2},
+            ],
+            "leave_records": [entry_leave],
+        }
+        stream = build_weekly_schedule_excel(timetable)
+        wb = load_workbook(stream)
+        self.assertEqual(wb.sheetnames, ["ThoiKhoaBieuTuan", "TongHopNhanSu_XinNghi"])
+        ws1 = wb["ThoiKhoaBieuTuan"]
+        self.assertIn("XIN NGHỈ", str(ws1["B6"].value))
+        self.assertIn("TRỰC THAY", str(ws1["B6"].value))
+
+    @patch("models.auth_model.mark_leave_and_substitute", return_value={"orig_name": "Trần Thị Mai", "sub_name": "Nguyễn Thị Kim Anh"})
+    @patch("models.auth_model.generate_weekly_schedule", return_value=84)
+    @patch("models.auth_model.get_weekly_timetable")
+    def test_weekly_shifts_routes_leave_and_excel_rbac(self, mock_tt, mock_gen, mock_leave) -> None:
+        from models.auth_model import get_week_bounds
+
+        week = get_week_bounds("2026-12-28")
+        mock_tt.return_value = {
+            "week": week,
+            "shifts": [{"MaCa": 1, "TenCa": "Ca sáng", "GioBatDau": "08:00:00", "GioKetThuc": "14:00:00"}],
+            "grid": {1: {d["iso"]: [] for d in week["days"]}},
+            "rows": [],
+            "staff_summary": [],
+            "leave_records": [],
+        }
+        # Thu ngân không được sửa lịch tuần hay xuất Excel lịch tuần -> 403
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.get("/admin/shifts/export/excel").status_code, 403)
+        self.assertEqual(self.client.post("/admin/shifts/10/leave", data={"ly_do_nghi": "Ốm"}).status_code, 403)
+
+        # Quản lý tạo lịch tuần, báo nghỉ + thay ca và xuất Excel -> thành công
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res_gen = self.client.post("/admin/shifts/generate-week", data={"week_start": "2026-12-28"})
+        self.assertEqual(res_gen.status_code, 302)
+        mock_gen.assert_called_once_with("2026-12-28")
+
+        res_lv = self.client.post("/admin/shifts/10/leave", data={"ly_do_nghi": "Ốm", "ma_nv_thay_the": "14"})
+        self.assertEqual(res_lv.status_code, 302)
+        mock_leave.assert_called_once_with(10, "Ốm", ma_nv_thay_the=14)
+
+        res_xlsx = self.client.get("/admin/shifts/export/excel?week_start=2026-12-28")
+        self.assertEqual(res_xlsx.status_code, 200)
+        self.assertIn("spreadsheetml", res_xlsx.content_type)
+
+    @patch("models.auth_model.create_handover", return_value=25)
+    def test_handover_requires_note_on_mismatch_and_links_next_shift(self, mock_ho) -> None:
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        # Thiếu quỹ nhưng không nhập giải trình -> chặn không gọi create_handover
+        res_missing_note = self.client.post(
+            "/admin/handovers",
+            data={"ma_phan_cong": "10", "ma_nv_nhan": "14", "tien_dau_ca": "1000000", "tong_thu_he_thong": "500000", "tien_mat_thuc_te": "480000", "ghi_chu": ""},
+        )
+        self.assertEqual(res_missing_note.status_code, 302)
+        mock_ho.assert_not_called()
+
+        # Khớp quỹ + liên kết ca kế tiếp -> gọi create_handover thành công
+        res_ok = self.client.post(
+            "/admin/handovers",
+            data={"ma_phan_cong": "10", "ma_nv_nhan": "14", "tien_dau_ca": "1000000", "tong_thu_he_thong": "500000", "tien_mat_thuc_te": "500000", "ma_pc_ke_tiep": "11", "ghi_chu": "Khớp quỹ"},
+        )
+        self.assertEqual(res_ok.status_code, 302)
+        mock_ho.assert_called_once_with(10, 14, 500000, 500000, "Khớp quỹ", tien_dau_ca=1000000, ma_pc_ke_tiep=11)
+
 
 if __name__ == "__main__":
     unittest.main()
