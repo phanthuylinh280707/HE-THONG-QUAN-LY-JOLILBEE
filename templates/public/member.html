@@ -32,7 +32,11 @@
                         <div>
                             <span class="badge bg-danger me-1">{{ km.MaCode }}</span>
                             <strong>{{ km.TenKM }}</strong>
-                            <div class="text-muted">Hiệu lực: {{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }}{% if km.GiaTriDonToiThieu %} · Đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %}</div>
+                            <div class="text-muted">
+                                Hiệu lực: {{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }}
+                                {% if km.GiaTriDonToiThieu %} · Đơn từ {{ km.GiaTriDonToiThieu|vnd }}{% endif %}
+                                {% if km.GiamToiDa %} · <strong class="text-danger">Tối đa {{ km.GiamToiDa|vnd }}</strong>{% endif %}
+                            </div>
                         </div>
                         <span class="badge bg-{{ km.TrangThai|badge }}">{{ km.TrangThai }}</span>
                     </div>
