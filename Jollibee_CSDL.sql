@@ -1,4 +1,4 @@
-﻿-- HỆ THỐNG QUẢN LÝ ĐẶT HÀNG VÀ BÁN HÀNG - CỬA HÀNG JOLLIBEE (156 NGUYỄN HUỆ, HUẾ)
+-- HỆ THỐNG QUẢN LÝ ĐẶT HÀNG VÀ BÁN HÀNG - CỬA HÀNG JOLLIBEE (156 NGUYỄN HUỆ, HUẾ)
 USE master;
 GO
 IF DB_ID(N'JollibeeDB') IS NOT NULL
