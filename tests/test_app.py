@@ -752,7 +752,7 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertIn("Chờ nhập hàng NCC", ctx.exception.message)
 
     @patch("models.inventory_model.count_replenishment_summary", return_value={"ChoKhoXuLy": 1, "KhanCap": 1, "ChoBepXacNhan": 0, "ChoNhapNCC": 0})
-    @patch("models.menu_model.list_categories", return_value=[{"MaLoai": 1, "TenLoai": "Gà rán"}])
+    @patch("models.menu_model.list_categories", return_value=[{"MaLoaiSP": 1, "TenLoaiSP": "Gà rán"}])
     @patch("models.inventory_model.list_recipes_grouped_by_dish")
     def test_kitchen_recipes_grouped_page_and_rbac(self, mock_dishes, *_mocks) -> None:
         mock_dishes.return_value = [

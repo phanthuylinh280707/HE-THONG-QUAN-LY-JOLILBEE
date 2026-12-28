@@ -321,21 +321,21 @@ def list_recipes_grouped_by_dish(
     where_sp = ["sp.TrangThai = N'Đang bán'"]
     params: list[Any] = []
     if category_id:
-        where_sp.append("sp.MaLoai = ?")
+        where_sp.append("sp.MaLoaiSP = ?")
         params.append(category_id)
     if search:
-        where_sp.append("(sp.TenSP LIKE ? OR lsp.TenLoai LIKE ?)")
+        where_sp.append("(sp.TenSP LIKE ? OR lsp.TenLoaiSP LIKE ?)")
         like = f"%{search.strip()}%"
         params.extend([like, like])
 
     dishes = query_all(
         f"""
         SELECT sp.MaSP, sp.TenSP, sp.DonViTinh, sp.DonGia, sp.MoTa, sp.HinhAnh,
-               sp.MaLoai, lsp.TenLoai
+               sp.MaLoaiSP AS MaLoai, lsp.TenLoaiSP AS TenLoai
         FROM SANPHAM sp
-        JOIN LOAISANPHAM lsp ON lsp.MaLoai = sp.MaLoai
+        JOIN LOAISP lsp ON lsp.MaLoaiSP = sp.MaLoaiSP
         WHERE {' AND '.join(where_sp)}
-        ORDER BY lsp.MaLoai, sp.TenSP
+        ORDER BY lsp.MaLoaiSP, sp.TenSP
         """,
         tuple(params),
     )

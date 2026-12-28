@@ -62,7 +62,7 @@
             <select name="category" class="form-select form-select-sm">
                 <option value="">Tất cả nhóm món</option>
                 {% for c in categories %}
-                <option value="{{ c.MaLoai }}" {% if selected_category == c.MaLoai %}selected{% endif %}>{{ c.TenLoai }}</option>
+                <option value="{{ c.MaLoaiSP }}" {% if selected_category == c.MaLoaiSP %}selected{% endif %}>{{ c.TenLoaiSP }}</option>
                 {% endfor %}
             </select>
         </div>
