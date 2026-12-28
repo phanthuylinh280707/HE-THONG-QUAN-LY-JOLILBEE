@@ -24,6 +24,7 @@
         <div class="collapse navbar-collapse" id="mainNav">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('public.menu') }}"><i class="bi bi-grid"></i> Thực đơn</a></li>
+                <li class="nav-item"><a class="nav-link text-warning fw-semibold" href="{{ url_for('public.vip_party') }}"><i class="bi bi-stars"></i> Đặt tiệc VIP</a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('public.track_order') }}"><i class="bi bi-search"></i> Tra cứu đơn</a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('public.member_portal') }}"><i class="bi bi-award"></i> Thành viên</a></li>
                 <li class="nav-item"><a class="nav-link" href="{{ url_for('public.feedback') }}"><i class="bi bi-chat-heart"></i> Phản hồi</a></li>
@@ -38,6 +39,7 @@
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.pos') }}"><i class="bi bi-plus-circle text-danger"></i> Tạo đơn POS đa kênh</a></li>
                                 <li><a class="dropdown-item fw-semibold text-success" href="{{ url_for('order.table_map') }}"><i class="bi bi-grid-3x3-gap-fill"></i> Sơ đồ bàn tại quán</a></li>
+                                <li><a class="dropdown-item fw-semibold text-primary" href="{{ url_for('order.manage_parties') }}"><i class="bi bi-stars"></i> Quản lý Đặt tiệc &amp; Phòng VIP</a></li>
                             {% endif %}
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_KITCHEN, ROLE_DELIVERY, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.list_orders') }}"><i class="bi bi-receipt"></i> Quản lý đơn hàng</a></li>

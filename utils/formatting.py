@@ -87,6 +87,12 @@ STATUS_BADGES: dict[str, str] = {
     "Đang phục vụ": "danger",
     "Chờ dọn": "warning text-dark",
     "Đã giữ chỗ": "primary",
+    "Chờ xác nhận cọc": "warning text-dark",
+    "Đã nhận cọc": "success",
+    "Đã hoàn cọc": "secondary",
+    "Đã giữ phòng VIP": "primary",
+    "Đang tổ chức": "info text-dark",
+    "Hoàn tất tiệc": "success",
 }
 
 

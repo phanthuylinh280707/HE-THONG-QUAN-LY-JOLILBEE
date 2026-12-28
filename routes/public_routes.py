@@ -2,22 +2,35 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
 from config import DEFAULT_VAT_RATE, FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
-from models import auth_model, billing_model, customer_model, menu_model, order_model, table_model
+from models import auth_model, billing_model, customer_model, menu_model, order_model, party_model, table_model
 from utils.auth import current_user
 from utils.db import AppDBError
+from utils.party import (
+    DEPOSIT_PAYMENT_METHODS,
+    DEPOSIT_RATES,
+    EVENT_TYPES,
+    PARTY_NOTES_AND_RULES,
+    PARTY_SERVICES,
+    PARTY_TIME_SLOTS,
+    VIP_ROOMS,
+)
 from utils.payment import (
     BANK_TRANSFER_INFO,
     CARD_BRANDS,
     CHECKOUT_PAYMENT_METHODS,
+    EWALLET_PROVIDERS,
+    build_ewallet_payment_info,
     build_payment_note,
     build_payment_reference,
     build_transfer_content,
     describe_payment_method,
+    normalize_ewallet_provider,
     normalize_payment_method,
     validate_card_metadata,
 )
@@ -166,6 +179,7 @@ def cart_view():
         service_types=SERVICE_TYPES,
         payment_methods=CHECKOUT_PAYMENT_METHODS,
         bank_info=BANK_TRANSFER_INFO,
+        ewallet_providers=EWALLET_PROVIDERS,
         card_brands=CARD_BRANDS,
         invoice_promos=invoice_promos,
         redemption_packages=POINT_REDEMPTION_PACKAGES,
@@ -381,6 +395,7 @@ def create_online_order():
     sdt_khach = (request.form.get("sdt_khach") or "").strip()
     ten_khach = (request.form.get("ten_khach") or "").strip()
     phuong_thuc_tt = normalize_payment_method(request.form.get("phuong_thuc_tt"))
+    ewallet_provider = normalize_ewallet_provider(request.form.get("ewallet_provider"))
     card_brand = (request.form.get("card_brand") or CARD_BRANDS[0]).strip()
     card_holder = (request.form.get("card_holder") or "").strip()
     card_last4 = (request.form.get("card_last4") or "").strip()
@@ -440,8 +455,12 @@ def create_online_order():
 
         ma_kenh = order_model.get_channel_id_by_name("Website")
         ma_nv = auth_model.get_default_online_cashier_id()
-        card_note = f"{card_brand} ****{card_last4}" if phuong_thuc_tt == "Thẻ ngân hàng" and card_last4 else None
-        order_note = build_payment_note(phuong_thuc_tt, ghi_chu, extra=card_note)
+        extra_note = None
+        if phuong_thuc_tt == "Thẻ ngân hàng" and card_last4:
+            extra_note = f"{card_brand} ****{card_last4}"
+        elif phuong_thuc_tt == "Ví điện tử":
+            extra_note = EWALLET_PROVIDERS[ewallet_provider]["name"]
+        order_note = build_payment_note(phuong_thuc_tt, ghi_chu, extra=extra_note)
 
         ma_don = order_model.create_order_via_sp(
             ma_khach_hang=ma_kh,
@@ -476,6 +495,7 @@ def create_online_order():
                     ma_don_hang=ma_don,
                     card_brand=card_brand,
                     card_last4=card_last4,
+                    ewallet_provider=ewallet_provider if phuong_thuc_tt == "Ví điện tử" else None,
                 )
                 issued_invoice_id = billing_model.create_invoice_via_sp(
                     ma_don_hang=ma_don,
@@ -509,6 +529,7 @@ def create_online_order():
             recent = {}
         recent[str(ma_don)] = {
             "method": phuong_thuc_tt,
+            "ewallet_provider": ewallet_provider,
             "card_brand": card_brand,
             "card_holder": card_holder,
             "card_last4": card_last4,
@@ -589,15 +610,25 @@ def order_payment(order_id: int):
         delivery_fee=delivery_fee,
     )
 
+    final_amount = int(order["HoaDon"]["TongThanhToan"]) if order.get("HoaDon") else int(pricing["TongThanhToan"])
+    selected_ewallet = normalize_ewallet_provider(saved.get("ewallet_provider"))
+    transfer_content = build_transfer_content(order_id)
+    momo_info = build_ewallet_payment_info("MOMO", f"DH{order_id}", final_amount, transfer_content)
+    zalopay_info = build_ewallet_payment_info("ZALOPAY", f"DH{order_id}", final_amount, transfer_content)
+
     return render_template(
         "public/payment_checkout.html",
         order=order,
         selected_method=selected_method,
+        selected_ewallet=selected_ewallet,
+        momo_info=momo_info,
+        zalopay_info=zalopay_info,
         method_meta=describe_payment_method(selected_method),
         payment_methods=CHECKOUT_PAYMENT_METHODS,
         bank_info=BANK_TRANSFER_INFO,
+        ewallet_providers=EWALLET_PROVIDERS,
         card_brands=CARD_BRANDS,
-        transfer_content=build_transfer_content(order_id),
+        transfer_content=transfer_content,
         saved_ref="",
         saved_card_brand=saved.get("card_brand") or CARD_BRANDS[0],
         saved_card_holder=saved.get("card_holder") or "",
@@ -611,7 +642,7 @@ def order_payment(order_id: int):
         pricing=pricing,
         member_discount=pricing["GiamHangThanhVien"],
         delivery_fee=delivery_fee,
-        payable_total=pricing["TongThanhToan"],
+        payable_total=final_amount,
     )
 
 
@@ -624,6 +655,7 @@ def confirm_order_payment(order_id: int):
         return redirect(url_for("public.track_order", q=str(order_id)))
 
     method = normalize_payment_method(request.form.get("phuong_thuc_tt"))
+    ewallet_provider = normalize_ewallet_provider(request.form.get("ewallet_provider"))
     card_brand = (request.form.get("card_brand") or CARD_BRANDS[0]).strip()
     card_holder = (request.form.get("card_holder") or "").strip()
     card_last4 = (request.form.get("card_last4") or "").strip()
@@ -679,6 +711,7 @@ def confirm_order_payment(order_id: int):
             user_ref=user_ref,
             card_brand=card_brand,
             card_last4=card_last4,
+            ewallet_provider=ewallet_provider if method == "Ví điện tử" else None,
         )
         ma_hd = billing_model.create_invoice_via_sp(
             ma_don_hang=order_id,
@@ -907,3 +940,175 @@ def feedback():
         rating_summary=rating_summary,
         recent_reviews=recent_reviews,
     )
+
+
+# --- Đặt bàn trước Phòng VIP & Tổ chức tiệc tại cửa hàng ---
+
+
+@public_bp.route("/party", methods=["GET", "POST"])
+def vip_party():
+    """Trang đặt lịch Phòng VIP kèm dịch vụ tiệc, gọi món trực tiếp, báo giá VAT & cọc bắt buộc."""
+    if request.method == "POST":
+        ten_kh = (request.form.get("ten_khach") or "").strip()
+        sdt = (request.form.get("sdt") or "").strip()
+        email = (request.form.get("email") or "").strip()
+        room_code = (request.form.get("room_code") or "VIP1").strip()
+        ngay_to_chuc = (request.form.get("ngay_to_chuc") or "").strip()
+        gio_bat_dau = (request.form.get("gio_bat_dau") or "18:00").strip()
+        thoi_luong_raw = (request.form.get("thoi_luong_gio") or "2").strip()
+        so_khach_raw = (request.form.get("so_khach") or "15").strip()
+        loai_su_kien = (request.form.get("loai_su_kien") or EVENT_TYPES[0]).strip()
+        service_codes = request.form.getlist("services[]")
+        ty_le_coc_raw = (request.form.get("ty_le_coc") or "30").strip()
+        phuong_thuc_coc = (request.form.get("phuong_thuc_coc") or DEPOSIT_PAYMENT_METHODS[0]).strip()
+        luu_y = (request.form.get("luu_y") or "").strip()
+
+        thoi_luong = int(thoi_luong_raw) if thoi_luong_raw.isdigit() else 2
+        so_khach = int(so_khach_raw) if so_khach_raw.isdigit() else 15
+        ty_le_coc = int(ty_le_coc_raw) if ty_le_coc_raw.isdigit() else 30
+
+        try:
+            active_products = {int(p["MaSP"]): p for p in menu_model.list_products(only_active=True)}
+            active_combos = {int(c["MaCombo"]): c for c in menu_model.list_combos(only_active=True)}
+
+            food_items: list[dict[str, Any]] = []
+            for key, val in request.form.items():
+                if not val or not val.strip().isdigit():
+                    continue
+                qty = int(val.strip())
+                if qty <= 0:
+                    continue
+                if key.startswith("party_sp_"):
+                    sp_id_str = key[len("party_sp_"):]
+                    if sp_id_str.isdigit() and int(sp_id_str) in active_products:
+                        sp = active_products[int(sp_id_str)]
+                        food_items.append(
+                            {
+                                "MaSP": int(sp["MaSP"]),
+                                "MaCombo": None,
+                                "TenMon": sp["TenSP"],
+                                "SoLuong": qty,
+                                "DonGia": int(sp["DonGia"]),
+                                "GhiChuMon": (request.form.get(f"note_sp_{sp_id_str}") or "").strip() or None,
+                            }
+                        )
+                elif key.startswith("party_cb_"):
+                    cb_id_str = key[len("party_cb_"):]
+                    if cb_id_str.isdigit() and int(cb_id_str) in active_combos:
+                        cb = active_combos[int(cb_id_str)]
+                        food_items.append(
+                            {
+                                "MaSP": None,
+                                "MaCombo": int(cb["MaCombo"]),
+                                "TenMon": f"[Combo] {cb['TenCombo']}",
+                                "SoLuong": qty,
+                                "DonGia": int(cb["GiaCombo"]),
+                                "GhiChuMon": (request.form.get(f"note_cb_{cb_id_str}") or "").strip() or None,
+                            }
+                        )
+
+            ma_kh = None
+            if sdt:
+                kh = customer_model.find_customer_by_phone(sdt)
+                if kh:
+                    ma_kh = int(kh["MaKhachHang"])
+
+            ma_dt = party_model.create_party_booking(
+                ten_khach=ten_kh,
+                sdt=sdt,
+                email=email or None,
+                room_code=room_code,
+                ngay_to_chuc=ngay_to_chuc,
+                gio_bat_dau=gio_bat_dau,
+                thoi_luong_gio=thoi_luong,
+                so_khach=so_khach,
+                loai_su_kien=loai_su_kien,
+                service_codes=service_codes,
+                food_items=food_items,
+                ty_le_coc=ty_le_coc,
+                phuong_thuc_coc=phuong_thuc_coc,
+                luu_y=luu_y,
+                ma_khach_hang=ma_kh,
+            )
+            flash(
+                f"Đã tạo phiếu báo giá & đặt Phòng VIP #DT{ma_dt}! Vui lòng thanh toán tiền cọc theo mã QR bên dưới để khóa lịch giữ phòng.",
+                "success",
+            )
+            return redirect(url_for("public.vip_party_detail", booking_id=ma_dt))
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+
+    lookup_q = (request.args.get("q") or "").strip()
+    found_bookings: list[dict[str, Any]] = []
+    try:
+        products = menu_model.list_products(only_active=True)
+        combos = menu_model.list_combos(only_active=True)
+        if lookup_q:
+            found_bookings = party_model.list_party_bookings(phone_or_id=lookup_q)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        products, combos = [], []
+
+    min_date = (date.today() + timedelta(days=1)).isoformat()
+    return render_template(
+        "public/party_booking.html",
+        vip_rooms=VIP_ROOMS,
+        party_services=PARTY_SERVICES,
+        event_types=EVENT_TYPES,
+        time_slots=PARTY_TIME_SLOTS,
+        deposit_rates=DEPOSIT_RATES,
+        deposit_methods=DEPOSIT_PAYMENT_METHODS,
+        party_rules=PARTY_NOTES_AND_RULES,
+        products=products,
+        combos=combos,
+        min_date=min_date,
+        vat_rate=DEFAULT_VAT_RATE,
+        lookup_q=lookup_q,
+        found_bookings=found_bookings,
+    )
+
+
+@public_bp.route("/party/<int:booking_id>")
+def vip_party_detail(booking_id: int):
+    """Phiếu báo giá chi tiết & thanh toán cọc Phòng VIP (có mã QR MoMo, ZaloPay & Ngân hàng)."""
+    try:
+        booking = party_model.get_party_booking(booking_id)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("public.vip_party"))
+    if not booking:
+        flash(f"Không tìm thấy lịch đặt tiệc #DT{booking_id}.", "warning")
+        return redirect(url_for("public.vip_party"))
+
+    deposit_amt = int(booking["SoTienCoc"])
+    deposit_content = f"JOLLIBEE COC DT{booking_id}"
+    momo_deposit = build_ewallet_payment_info("MOMO", f"COCDT{booking_id}", deposit_amt, deposit_content)
+    zalopay_deposit = build_ewallet_payment_info("ZALOPAY", f"COCDT{booking_id}", deposit_amt, deposit_content)
+    return render_template(
+        "public/party_detail.html",
+        booking=booking,
+        bank_info=BANK_TRANSFER_INFO,
+        deposit_content=deposit_content,
+        momo_deposit=momo_deposit,
+        zalopay_deposit=zalopay_deposit,
+        deposit_methods=DEPOSIT_PAYMENT_METHODS,
+        party_rules=PARTY_NOTES_AND_RULES,
+    )
+
+
+@public_bp.route("/party/<int:booking_id>/deposit", methods=["POST"])
+def vip_party_confirm_deposit(booking_id: int):
+    """Khách xác nhận đã chuyển tiền cọc giữ phòng VIP kèm mã giao dịch."""
+    ma_gd = (request.form.get("ma_giao_dich_coc") or "").strip()
+    phuong_thuc = (request.form.get("phuong_thuc_coc") or "").strip() or None
+    if not ma_gd:
+        ma_gd = f"COC-DT{booking_id}"
+    try:
+        party_model.submit_customer_deposit_ref(booking_id, ma_gd, phuong_thuc=phuong_thuc)
+        flash(
+            f"Đã ghi nhận mã giao dịch cọc '{ma_gd}' cho phiếu #DT{booking_id}! Cửa hàng sẽ đối soát và xác nhận giữ phòng VIP cho bạn ngay.",
+            "success",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("public.vip_party_detail", booking_id=booking_id))
