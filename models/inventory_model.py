@@ -312,6 +312,100 @@ def list_recipes() -> list[dict[str, Any]]:
     )
 
 
+def list_recipes_grouped_by_dish(
+    category_id: int | None = None,
+    search: str | None = None,
+    only_shortage: bool = False,
+) -> list[dict[str, Any]]:
+    """Trả về công thức định lượng cụ thể gom nhóm theo từng món ăn kèm tồn kho thực tế và ước tính số phần làm được."""
+    where_sp = ["sp.TrangThai = N'Đang bán'"]
+    params: list[Any] = []
+    if category_id:
+        where_sp.append("sp.MaLoaiSP = ?")
+        params.append(category_id)
+    if search:
+        where_sp.append("(sp.TenSP LIKE ? OR lsp.TenLoaiSP LIKE ?)")
+        like = f"%{search.strip()}%"
+        params.extend([like, like])
+
+    dishes = query_all(
+        f"""
+        SELECT sp.MaSP, sp.TenSP, sp.DonViTinh, sp.DonGia, sp.MoTa, sp.HinhAnh,
+               sp.MaLoaiSP AS MaLoai, lsp.TenLoaiSP AS TenLoai
+        FROM SANPHAM sp
+        JOIN LOAISP lsp ON lsp.MaLoaiSP = sp.MaLoaiSP
+        WHERE {' AND '.join(where_sp)}
+        ORDER BY lsp.MaLoaiSP, sp.TenSP
+        """,
+        tuple(params),
+    )
+    if not dishes:
+        return []
+
+    recipe_rows = query_all(
+        """
+        SELECT ct.MaSP, ct.MaNL, ct.DinhMuc,
+               nl.TenNL, nl.NhomNL, nl.DonViTinh AS DonViNL, nl.TonToiThieu, nl.GhiChuBaoQuan,
+               ISNULL(v.TonKho, 0) AS TonKho
+        FROM CONGTHUC ct
+        JOIN NGUYENLIEU nl ON nl.MaNL = ct.MaNL
+        LEFT JOIN vw_TonKhoNguyenLieu v ON v.MaNL = ct.MaNL
+        ORDER BY ct.MaSP, nl.TenNL
+        """
+    )
+
+    by_sp: dict[int, list[dict[str, Any]]] = {}
+    for row in recipe_rows:
+        dinh_muc = float(row["DinhMuc"] or 0)
+        ton_kho = float(row["TonKho"] or 0)
+        ton_min = float(row["TonToiThieu"] or 0)
+        max_servings = int(ton_kho // dinh_muc) if dinh_muc > 0 else 0
+        is_out = dinh_muc > 0 and ton_kho < dinh_muc
+        is_low = (not is_out) and (ton_kho < ton_min)
+        suggested_qty = round(max(ton_min - ton_kho, dinh_muc * 20, 1.0), 2)
+        item = dict(row)
+        item["DinhMucNum"] = dinh_muc
+        item["TonKhoNum"] = ton_kho
+        item["TonToiThieuNum"] = ton_min
+        item["MaxServings"] = max_servings
+        item["IsOutOfStock"] = is_out
+        item["IsLowStock"] = is_low
+        item["SuggestedQty"] = suggested_qty
+        if is_out:
+            item["StockStatus"] = {"code": "out", "label": "Hết / Không đủ 1 phần", "badge": "danger"}
+        elif is_low:
+            item["StockStatus"] = {"code": "low", "label": "Sắp hết (dưới tối thiểu)", "badge": "warning text-dark"}
+        else:
+            item["StockStatus"] = {"code": "ok", "label": "Đủ chế biến", "badge": "success"}
+        by_sp.setdefault(int(row["MaSP"]), []).append(item)
+
+    result: list[dict[str, Any]] = []
+    for sp in dishes:
+        ing_list = by_sp.get(int(sp["MaSP"]), [])
+        out_count = sum(1 for i in ing_list if i["IsOutOfStock"])
+        low_count = sum(1 for i in ing_list if i["IsLowStock"])
+        dish_max = min((i["MaxServings"] for i in ing_list), default=None)
+        if only_shortage and out_count == 0 and low_count == 0:
+            continue
+        dish = dict(sp)
+        dish["Ingredients"] = ing_list
+        dish["MaxServings"] = dish_max
+        dish["OutCount"] = out_count
+        dish["LowCount"] = low_count
+        if not ing_list:
+            dish["DishStatus"] = {"code": "none", "label": "Chưa khai báo công thức", "badge": "secondary"}
+        elif out_count > 0:
+            dish["DishStatus"] = {"code": "out", "label": f"Thiếu {out_count} NL (không đủ nấu)", "badge": "danger"}
+        elif low_count > 0:
+            dish["DishStatus"] = {"code": "low", "label": f"{low_count} NL sắp hết", "badge": "warning text-dark"}
+        else:
+            dish["DishStatus"] = {"code": "ok", "label": f"Đủ NL (~{dish_max} phần)", "badge": "success"}
+        result.append(dish)
+
+    result.sort(key=lambda d: (0 if d["OutCount"] > 0 else (1 if d["LowCount"] > 0 else 2), d["TenLoai"], d["TenSP"]))
+    return result
+
+
 def upsert_recipe(ma_sp: int, ma_nl: int, dinh_muc: float) -> None:
     with db_cursor(commit=True) as cur:
         cur.execute("SELECT 1 FROM CONGTHUC WHERE MaSP = ? AND MaNL = ?", (ma_sp, ma_nl))
@@ -638,4 +732,373 @@ def approve_loss(ma_hao_hut: int, ma_nv_duyet: int) -> None:
     execute_write(
         "UPDATE HAOHUT SET MaNhanVienDuyet = ? WHERE MaHaoHut = ? AND MaNhanVienDuyet IS NULL",
         (ma_nv_duyet, ma_hao_hut),
+    )
+
+
+# --- Chu trình Bếp <-> Kho: Yêu cầu bổ sung nguyên liệu (YEUCAU_BOSUNG_NL) ---
+
+
+_REPLENISH_TABLE_READY = False
+
+
+def ensure_replenishment_table() -> None:
+    """Đảm bảo bảng YEUCAU_BOSUNG_NL tồn tại (tự tạo an toàn nếu môi trường chưa chạy migration)."""
+    global _REPLENISH_TABLE_READY
+    if _REPLENISH_TABLE_READY:
+        return
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            IF OBJECT_ID('dbo.YEUCAU_BOSUNG_NL', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.YEUCAU_BOSUNG_NL (
+                    MaYeuCau         INT IDENTITY(1,1) NOT NULL,
+                    MaNL             INT NOT NULL,
+                    MaSP             INT NULL,
+                    SoLuongYeuCau    DECIMAL(12,2) NOT NULL,
+                    MucDoUuTien      NVARCHAR(20) NOT NULL DEFAULT N'Khẩn cấp',
+                    TrangThai        NVARCHAR(30) NOT NULL DEFAULT N'Chờ kho xử lý',
+                    MaNhanVienBep    INT NOT NULL,
+                    MaNhanVienKho    INT NULL,
+                    MaPhieuXuat      INT NULL,
+                    LyDo             NVARCHAR(255) NULL,
+                    PhanHoiKho       NVARCHAR(255) NULL,
+                    ThoiGianYeuCau   DATETIME NOT NULL DEFAULT GETDATE(),
+                    ThoiGianXuLy     DATETIME NULL,
+                    ThoiGianHoanTat  DATETIME NULL,
+                    CONSTRAINT PK_YEUCAU_BOSUNG_NL PRIMARY KEY (MaYeuCau),
+                    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaNL FOREIGN KEY (MaNL) REFERENCES dbo.NGUYENLIEU(MaNL),
+                    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaSP FOREIGN KEY (MaSP) REFERENCES dbo.SANPHAM(MaSP),
+                    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVBep FOREIGN KEY (MaNhanVienBep) REFERENCES dbo.NHANVIEN(MaNhanVien),
+                    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVKho FOREIGN KEY (MaNhanVienKho) REFERENCES dbo.NHANVIEN(MaNhanVien),
+                    CONSTRAINT FK_YEUCAU_BOSUNG_NL_PX FOREIGN KEY (MaPhieuXuat) REFERENCES dbo.PHIEUXUATKHO(MaPhieuXuat),
+                    CONSTRAINT CK_YEUCAU_BOSUNG_NL_SoLuong CHECK (SoLuongYeuCau > 0),
+                    CONSTRAINT CK_YEUCAU_BOSUNG_NL_UuTien CHECK (MucDoUuTien IN (N'Khẩn cấp', N'Bình thường')),
+                    CONSTRAINT CK_YEUCAU_BOSUNG_NL_TrangThai CHECK (
+                        TrangThai IN (
+                            N'Chờ kho xử lý',
+                            N'Đang chuẩn bị xuất',
+                            N'Chờ nhập hàng NCC',
+                            N'Đã xuất sang bếp',
+                            N'Bếp đã nhận đủ',
+                            N'Đã hủy'
+                        )
+                    )
+                );
+            END
+            """
+        )
+    _REPLENISH_TABLE_READY = True
+
+
+def allocate_fefo_lots(lots: list[dict[str, Any]], required_qty: float) -> list[tuple[int, float]]:
+    """Phân bổ số lượng xuất theo nguyên tắc FEFO (lô còn hạn sớm nhất xuất trước)."""
+    if required_qty <= 0:
+        raise AppDBError("Số lượng xuất bổ sung phải lớn hơn 0.")
+    remaining = round(float(required_qty), 4)
+    allocations: list[tuple[int, float]] = []
+    for lot in lots:
+        avail = round(float(lot.get("ConLai") or 0), 4)
+        if avail <= 0:
+            continue
+        take = round(min(avail, remaining), 2)
+        if take <= 0:
+            continue
+        allocations.append((int(lot["MaLo"]), take))
+        remaining = round(remaining - take, 4)
+        if remaining <= 0.0001:
+            break
+    if remaining > 0.0001:
+        total_avail = round(sum(max(0.0, float(l.get("ConLai") or 0)) for l in lots), 2)
+        raise AppDBError(
+            f"Kho không đủ tồn khả dụng còn hạn để xuất đủ {required_qty:g} (hiện chỉ còn {total_avail:g}). "
+            "Vui lòng chuyển trạng thái 'Chờ nhập hàng NCC' để lập phiếu nhập bổ sung."
+        )
+    return allocations
+
+
+def list_replenishment_requests(
+    status: str | None = None,
+    only_open: bool = False,
+) -> list[dict[str, Any]]:
+    """Liệt kê phiếu yêu cầu bổ sung nguyên liệu giữa Bếp và Kho kèm tồn kho hiện tại và NCC chính."""
+    ensure_replenishment_table()
+    where: list[str] = []
+    params: list[Any] = []
+    if status:
+        where.append("yc.TrangThai = ?")
+        params.append(status)
+    elif only_open:
+        where.append("yc.TrangThai NOT IN (N'Bếp đã nhận đủ', N'Đã hủy')")
+    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+    return query_all(
+        f"""
+        SELECT yc.MaYeuCau, yc.MaNL, yc.MaSP, yc.SoLuongYeuCau, yc.MucDoUuTien, yc.TrangThai,
+               yc.MaNhanVienBep, yc.MaNhanVienKho, yc.MaPhieuXuat,
+               yc.LyDo, yc.PhanHoiKho, yc.ThoiGianYeuCau, yc.ThoiGianXuLy, yc.ThoiGianHoanTat,
+               nl.TenNL, nl.DonViTinh, nl.TonToiThieu, nl.NhomNL,
+               sp.TenSP,
+               nvb.HoTen AS NhanVienBep,
+               nvk.HoTen AS NhanVienKho,
+               px.TrangThai AS TrangThaiPhieuXuat,
+               ISNULL(v.TonKho, 0) AS TonKhoHienTai,
+               (SELECT TOP 1 ncc.MaNCC
+                FROM CUNG_CAP cc
+                JOIN NCC ncc ON ncc.MaNCC = cc.MaNCC
+                WHERE cc.MaNL = yc.MaNL
+                ORDER BY cc.LaNCCChinh DESC, cc.MaNCC ASC) AS MaNCCChinh,
+               (SELECT TOP 1 ncc.TenNCC
+                FROM CUNG_CAP cc
+                JOIN NCC ncc ON ncc.MaNCC = cc.MaNCC
+                WHERE cc.MaNL = yc.MaNL
+                ORDER BY cc.LaNCCChinh DESC, cc.MaNCC ASC) AS TenNCCChinh
+        FROM dbo.YEUCAU_BOSUNG_NL yc
+        JOIN NGUYENLIEU nl ON nl.MaNL = yc.MaNL
+        LEFT JOIN SANPHAM sp ON sp.MaSP = yc.MaSP
+        JOIN NHANVIEN nvb ON nvb.MaNhanVien = yc.MaNhanVienBep
+        LEFT JOIN NHANVIEN nvk ON nvk.MaNhanVien = yc.MaNhanVienKho
+        LEFT JOIN PHIEUXUATKHO px ON px.MaPhieuXuat = yc.MaPhieuXuat
+        LEFT JOIN vw_TonKhoNguyenLieu v ON v.MaNL = yc.MaNL
+        {where_sql}
+        ORDER BY
+            CASE yc.TrangThai
+                WHEN N'Chờ kho xử lý' THEN 0
+                WHEN N'Đang chuẩn bị xuất' THEN 1
+                WHEN N'Chờ nhập hàng NCC' THEN 2
+                WHEN N'Đã xuất sang bếp' THEN 3
+                WHEN N'Bếp đã nhận đủ' THEN 4
+                ELSE 5
+            END,
+            CASE yc.MucDoUuTien WHEN N'Khẩn cấp' THEN 0 ELSE 1 END,
+            yc.MaYeuCau DESC
+        """,
+        tuple(params),
+    )
+
+
+def count_replenishment_summary() -> dict[str, int]:
+    """Đếm nhanh các phiếu đang chờ kho xử lý và đang chờ bếp xác nhận để hiện badge cảnh báo."""
+    ensure_replenishment_table()
+    row = query_one(
+        """
+        SELECT
+            SUM(CASE WHEN TrangThai IN (N'Chờ kho xử lý', N'Đang chuẩn bị xuất', N'Chờ nhập hàng NCC') THEN 1 ELSE 0 END) AS ChoKhoXuLy,
+            SUM(CASE WHEN TrangThai = N'Chờ kho xử lý' AND MucDoUuTien = N'Khẩn cấp' THEN 1 ELSE 0 END) AS KhanCap,
+            SUM(CASE WHEN TrangThai = N'Đã xuất sang bếp' THEN 1 ELSE 0 END) AS ChoBepXacNhan,
+            SUM(CASE WHEN TrangThai = N'Chờ nhập hàng NCC' THEN 1 ELSE 0 END) AS ChoNhapNCC
+        FROM dbo.YEUCAU_BOSUNG_NL
+        """
+    )
+    if not row:
+        return {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
+    return {
+        "ChoKhoXuLy": int(row["ChoKhoXuLy"] or 0),
+        "KhanCap": int(row["KhanCap"] or 0),
+        "ChoBepXacNhan": int(row["ChoBepXacNhan"] or 0),
+        "ChoNhapNCC": int(row["ChoNhapNCC"] or 0),
+    }
+
+
+def create_replenishment_request(
+    ma_nl: int,
+    so_luong: float,
+    muc_do_uu_tien: str,
+    ma_nv_bep: int,
+    ly_do: str | None = None,
+    ma_sp: int | None = None,
+) -> int:
+    """Bước 1: Nhân viên bếp tạo yêu cầu bổ sung nguyên liệu gửi thẳng sang bộ phận Kho."""
+    ensure_replenishment_table()
+    if so_luong <= 0:
+        raise AppDBError("Số lượng nguyên liệu yêu cầu phải lớn hơn 0.")
+    if muc_do_uu_tien not in ("Khẩn cấp", "Bình thường"):
+        muc_do_uu_tien = "Khẩn cấp"
+    return execute_insert_identity(
+        """
+        INSERT INTO dbo.YEUCAU_BOSUNG_NL
+            (MaNL, MaSP, SoLuongYeuCau, MucDoUuTien, TrangThai, MaNhanVienBep, LyDo)
+        VALUES (?, ?, ?, ?, N'Chờ kho xử lý', ?, ?)
+        """,
+        (int(ma_nl), int(ma_sp) if ma_sp else None, round(float(so_luong), 2), muc_do_uu_tien, int(ma_nv_bep), (ly_do or "").strip() or None),
+    )
+
+
+def warehouse_update_replenishment_status(
+    ma_yeu_cau: int,
+    trang_thai_moi: str,
+    ma_nv_kho: int,
+    phan_hoi_kho: str | None = None,
+) -> None:
+    """Bước 2A/2B: Nhân viên kho tiếp nhận chuẩn bị xuất hoặc báo hết trong kho (chờ nhập hàng NCC)."""
+    ensure_replenishment_table()
+    if trang_thai_moi not in ("Đang chuẩn bị xuất", "Chờ nhập hàng NCC", "Đã hủy"):
+        raise AppDBError("Trạng thái cập nhật của kho không hợp lệ.")
+    row = query_one("SELECT TrangThai FROM dbo.YEUCAU_BOSUNG_NL WHERE MaYeuCau = ?", (ma_yeu_cau,))
+    if not row:
+        raise AppDBError(f"Không tìm thấy phiếu yêu cầu #{ma_yeu_cau}.")
+    if row["TrangThai"] in ("Bếp đã nhận đủ", "Đã hủy"):
+        raise AppDBError("Phiếu yêu cầu đã kết thúc, không thể thay đổi trạng thái.")
+    if trang_thai_moi == "Đã hủy" and row["TrangThai"] == "Đã xuất sang bếp":
+        raise AppDBError("Phiếu đã lập phiếu xuất kho sang bếp, không thể hủy.")
+
+    execute_write(
+        """
+        UPDATE dbo.YEUCAU_BOSUNG_NL
+        SET TrangThai = ?,
+            MaNhanVienKho = ?,
+            PhanHoiKho = COALESCE(?, PhanHoiKho),
+            ThoiGianXuLy = GETDATE(),
+            ThoiGianHoanTat = CASE WHEN ? = N'Đã hủy' THEN GETDATE() ELSE ThoiGianHoanTat END
+        WHERE MaYeuCau = ?
+        """,
+        (trang_thai_moi, int(ma_nv_kho), (phan_hoi_kho or "").strip() or None, trang_thai_moi, int(ma_yeu_cau)),
+    )
+
+
+def warehouse_fulfill_replenishment_fefo(
+    ma_yeu_cau: int,
+    ma_nv_kho: int,
+    phan_hoi_kho: str | None = None,
+    custom_ma_lo: int | None = None,
+    so_luong_thuc_xuat: float | None = None,
+) -> int:
+    """Bước 3: Nhân viên kho xuất nguyên liệu sang bếp theo lô FEFO (tự động lập PHIEUXUATKHO & CT_PHIEUXUATKHO)."""
+    ensure_replenishment_table()
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            SELECT yc.MaYeuCau, yc.MaNL, yc.SoLuongYeuCau, yc.TrangThai,
+                   nl.TenNL, nl.DonViTinh, nvb.HoTen AS NhanVienBep
+            FROM dbo.YEUCAU_BOSUNG_NL yc
+            JOIN NGUYENLIEU nl ON nl.MaNL = yc.MaNL
+            JOIN NHANVIEN nvb ON nvb.MaNhanVien = yc.MaNhanVienBep
+            WHERE yc.MaYeuCau = ?
+            """,
+            (int(ma_yeu_cau),),
+        )
+        req = cur.fetchone()
+        if not req:
+            raise AppDBError(f"Không tìm thấy phiếu yêu cầu #{ma_yeu_cau}.")
+        if req[3] not in ("Chờ kho xử lý", "Đang chuẩn bị xuất", "Chờ nhập hàng NCC"):
+            raise AppDBError(f"Phiếu #{ma_yeu_cau} đang ở trạng thái '{req[3]}', không thể xuất kho lại.")
+
+        ma_nl = int(req[1])
+        qty_needed = round(float(so_luong_thuc_xuat if so_luong_thuc_xuat and so_luong_thuc_xuat > 0 else req[2]), 2)
+        ten_nl = req[4]
+        nv_bep = req[6]
+
+        if custom_ma_lo:
+            cur.execute(
+                """
+                SELECT v.MaLo, v.ConLai, v.HanSuDung
+                FROM vw_TonKhoTheoLo v
+                WHERE v.MaLo = ? AND v.MaNL = ? AND v.ConLai > 0
+                """,
+                (int(custom_ma_lo), ma_nl),
+            )
+            lot_row = cur.fetchone()
+            if not lot_row:
+                raise AppDBError("Lô đã chọn không hợp lệ, chưa duyệt hoặc không còn tồn cho nguyên liệu này.")
+            hsd = lot_row[2].date() if isinstance(lot_row[2], datetime) else lot_row[2]
+            if hsd < date.today():
+                raise AppDBError(f"Lô #{custom_ma_lo} ({ten_nl}) đã hết hạn ({hsd.strftime('%d/%m/%Y')}), không thể xuất cho bếp!")
+            if float(lot_row[1]) < qty_needed:
+                raise AppDBError(f"Lô #{custom_ma_lo} chỉ còn {float(lot_row[1]):g}, không đủ xuất {qty_needed:g}.")
+            allocations = [(int(custom_ma_lo), qty_needed)]
+        else:
+            cur.execute(
+                """
+                SELECT v.MaLo, v.ConLai, v.HanSuDung
+                FROM vw_TonKhoTheoLo v
+                WHERE v.MaNL = ? AND v.ConLai > 0 AND v.HanSuDung >= CAST(GETDATE() AS DATE)
+                ORDER BY v.HanSuDung ASC, v.MaLo ASC
+                """,
+                (ma_nl,),
+            )
+            lot_dicts = [{"MaLo": int(r[0]), "ConLai": float(r[1]), "HanSuDung": r[2]} for r in cur.fetchall()]
+            allocations = allocate_fefo_lots(lot_dicts, qty_needed)
+
+        ly_do_xuat = f"Bổ sung bếp theo yêu cầu #{ma_yeu_cau}"
+        cur.execute(
+            """
+            INSERT INTO PHIEUXUATKHO (LyDoXuat, MaNhanVienKho, NguoiNhan, TrangThai)
+            VALUES (?, ?, ?, N'Phiếu tạm');
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """,
+            (ly_do_xuat, int(ma_nv_kho), nv_bep),
+        )
+        while cur.description is None and cur.nextset():
+            pass
+        ma_px = int(cur.fetchone()[0])
+
+        for ma_lo, qty_take in allocations:
+            cur.execute(
+                "INSERT INTO CT_PHIEUXUATKHO (MaPhieuXuat, MaLo, SoLuongXuat) VALUES (?, ?, ?)",
+                (ma_px, int(ma_lo), float(qty_take)),
+            )
+
+        lot_summary = ", ".join(f"Lô #{ml} ({q:g})" for ml, q in allocations)
+        note = (phan_hoi_kho or "").strip() or f"Đã xuất theo FEFO: {lot_summary}"
+        cur.execute(
+            """
+            UPDATE dbo.YEUCAU_BOSUNG_NL
+            SET TrangThai = N'Đã xuất sang bếp',
+                MaNhanVienKho = ?,
+                MaPhieuXuat = ?,
+                PhanHoiKho = ?,
+                ThoiGianXuLy = GETDATE()
+            WHERE MaYeuCau = ?
+            """,
+            (int(ma_nv_kho), ma_px, note, int(ma_yeu_cau)),
+        )
+        return ma_px
+
+
+def kitchen_confirm_replenishment_received(ma_yeu_cau: int, ma_nv_bep: int) -> None:
+    """Bước 4: Nhân viên bếp xác nhận đã nhận đủ nguyên liệu từ kho -> hoàn tất phiếu & chốt PHIEUXUATKHO."""
+    ensure_replenishment_table()
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT TrangThai, MaPhieuXuat FROM dbo.YEUCAU_BOSUNG_NL WHERE MaYeuCau = ?",
+            (int(ma_yeu_cau),),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise AppDBError(f"Không tìm thấy phiếu yêu cầu #{ma_yeu_cau}.")
+        if row[0] != "Đã xuất sang bếp":
+            raise AppDBError("Chỉ xác nhận nhận đủ khi kho đã chuyển trạng thái 'Đã xuất sang bếp'.")
+
+        cur.execute(
+            """
+            UPDATE dbo.YEUCAU_BOSUNG_NL
+            SET TrangThai = N'Bếp đã nhận đủ',
+                ThoiGianHoanTat = GETDATE()
+            WHERE MaYeuCau = ?
+            """,
+            (int(ma_yeu_cau),),
+        )
+        if row[1] is not None:
+            cur.execute(
+                "UPDATE PHIEUXUATKHO SET TrangThai = N'Đã xác nhận' WHERE MaPhieuXuat = ?",
+                (int(row[1]),),
+            )
+
+
+def cancel_replenishment_request(ma_yeu_cau: int, ly_do_huy: str | None = None) -> None:
+    """Cho phép Bếp hủy phiếu yêu cầu khi kho chưa xuất hàng."""
+    ensure_replenishment_table()
+    row = query_one("SELECT TrangThai FROM dbo.YEUCAU_BOSUNG_NL WHERE MaYeuCau = ?", (int(ma_yeu_cau),))
+    if not row:
+        raise AppDBError(f"Không tìm thấy phiếu yêu cầu #{ma_yeu_cau}.")
+    if row["TrangThai"] in ("Đã xuất sang bếp", "Bếp đã nhận đủ", "Đã hủy"):
+        raise AppDBError("Không thể hủy phiếu đã xuất kho hoặc đã hoàn tất.")
+    execute_write(
+        """
+        UPDATE dbo.YEUCAU_BOSUNG_NL
+        SET TrangThai = N'Đã hủy',
+            PhanHoiKho = COALESCE(?, N'Bếp đã hủy yêu cầu'),
+            ThoiGianHoanTat = GETDATE()
+        WHERE MaYeuCau = ?
+        """,
+        ((ly_do_huy or "").strip() or None, int(ma_yeu_cau)),
     )

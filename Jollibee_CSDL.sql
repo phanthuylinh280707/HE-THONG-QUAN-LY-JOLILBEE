@@ -298,6 +298,8 @@ CREATE TABLE HOADON (
     TongTienHang DECIMAL(14,0) NOT NULL,
     TienGiamGia DECIMAL(14,0) NOT NULL DEFAULT 0,
     PhiGiaoHang DECIMAL(12,0) NOT NULL DEFAULT 0,
+    ThueVATPhanTram DECIMAL(5,2) NOT NULL DEFAULT 8,
+    TienThueVAT DECIMAL(14,0) NOT NULL DEFAULT 0,
     CONSTRAINT PK_HOADON PRIMARY KEY (MaHoaDon),
     CONSTRAINT UQ_HOADON_MaDonHang UNIQUE (MaDonHang),
     CONSTRAINT FK_HOADON_MaDonHang FOREIGN KEY (MaDonHang) REFERENCES DONHANG(MaDonHang),
@@ -306,6 +308,8 @@ CREATE TABLE HOADON (
     CONSTRAINT CK_HOADON_TongTienHang CHECK (TongTienHang >= 0),
     CONSTRAINT CK_HOADON_TienGiamGia CHECK (TienGiamGia >= 0),
     CONSTRAINT CK_HOADON_PhiGiaoHang CHECK (PhiGiaoHang >= 0),
+    CONSTRAINT CK_HOADON_ThueVATPhanTram CHECK (ThueVATPhanTram >= 0 AND ThueVATPhanTram <= 100),
+    CONSTRAINT CK_HOADON_TienThueVAT CHECK (TienThueVAT >= 0),
     CONSTRAINT CK_HOADON_NghiepVu1 CHECK (TienGiamGia <= TongTienHang)
 );
 
@@ -347,6 +351,7 @@ CREATE TABLE PHANHOI (
     KenhTiepNhan NVARCHAR(30) NOT NULL,
     LoaiPhanHoi NVARCHAR(20) NOT NULL,
     NoiDung NVARCHAR(1000) NOT NULL,
+    SoSao TINYINT NULL,
     ThoiGianTiepNhan DATETIME NOT NULL DEFAULT GETDATE(),
     TrangThaiXuLy NVARCHAR(20) NOT NULL DEFAULT N'Mới tiếp nhận',
     KetQuaXuLy NVARCHAR(500),
@@ -357,7 +362,25 @@ CREATE TABLE PHANHOI (
     CONSTRAINT FK_PHANHOI_MaNhanVienXuLy FOREIGN KEY (MaNhanVienXuLy) REFERENCES NHANVIEN(MaNhanVien),
     CONSTRAINT CK_PHANHOI_KenhTiepNhan CHECK (KenhTiepNhan IN (N'Facebook', N'Zalo', N'Hotline', N'Call Center', N'Trực tiếp tại quầy')),
     CONSTRAINT CK_PHANHOI_LoaiPhanHoi CHECK (LoaiPhanHoi IN (N'Góp ý', N'Đánh giá', N'Khiếu nại')),
+    CONSTRAINT CK_PHANHOI_SoSao CHECK (SoSao IS NULL OR SoSao BETWEEN 1 AND 5),
     CONSTRAINT CK_PHANHOI_TrangThaiXuLy CHECK (TrangThaiXuLy IN (N'Mới tiếp nhận', N'Đang xử lý', N'Đã xử lý'))
+);
+
+CREATE TABLE BAN_AN (
+    SoBan INT NOT NULL,
+    TenBan NVARCHAR(30) NOT NULL,
+    KhuVuc NVARCHAR(60) NOT NULL,
+    SoChoNgoi INT NOT NULL DEFAULT 4,
+    TrangThai NVARCHAR(25) NOT NULL DEFAULT N'Trống',
+    MaDonHangHienTai INT NULL,
+    GhiChu NVARCHAR(200) NULL,
+    CapNhatBoi INT NULL,
+    CapNhatLuc DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT PK_BAN_AN PRIMARY KEY (SoBan),
+    CONSTRAINT FK_BAN_AN_DonHang FOREIGN KEY (MaDonHangHienTai) REFERENCES DONHANG(MaDonHang),
+    CONSTRAINT FK_BAN_AN_NhanVien FOREIGN KEY (CapNhatBoi) REFERENCES NHANVIEN(MaNhanVien),
+    CONSTRAINT CK_BAN_AN_SoChoNgoi CHECK (SoChoNgoi > 0),
+    CONSTRAINT CK_BAN_AN_TrangThai CHECK (TrangThai IN (N'Trống', N'Đang phục vụ', N'Chờ dọn', N'Đã giữ chỗ'))
 );
 
 CREATE TABLE NGUYENLIEU (
@@ -475,6 +498,41 @@ CREATE TABLE HAOHUT (
     CONSTRAINT FK_HAOHUT_MaNhanVienDuyet FOREIGN KEY (MaNhanVienDuyet) REFERENCES NHANVIEN(MaNhanVien),
     CONSTRAINT CK_HAOHUT_SoLuongHaoHut CHECK (SoLuongHaoHut > 0),
     CONSTRAINT CK_HAOHUT_LyDo CHECK (LyDo IN (N'Hư hỏng', N'Quá hạn', N'Rơi vỡ', N'Hao hụt chế biến'))
+);
+
+CREATE TABLE YEUCAU_BOSUNG_NL (
+    MaYeuCau         INT IDENTITY(1,1) NOT NULL,
+    MaNL             INT NOT NULL,
+    MaSP             INT NULL,
+    SoLuongYeuCau    DECIMAL(12,2) NOT NULL,
+    MucDoUuTien      NVARCHAR(20) NOT NULL DEFAULT N'Khẩn cấp',
+    TrangThai        NVARCHAR(30) NOT NULL DEFAULT N'Chờ kho xử lý',
+    MaNhanVienBep    INT NOT NULL,
+    MaNhanVienKho    INT NULL,
+    MaPhieuXuat      INT NULL,
+    LyDo             NVARCHAR(255) NULL,
+    PhanHoiKho       NVARCHAR(255) NULL,
+    ThoiGianYeuCau   DATETIME NOT NULL DEFAULT GETDATE(),
+    ThoiGianXuLy     DATETIME NULL,
+    ThoiGianHoanTat  DATETIME NULL,
+    CONSTRAINT PK_YEUCAU_BOSUNG_NL PRIMARY KEY (MaYeuCau),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaNL FOREIGN KEY (MaNL) REFERENCES NGUYENLIEU(MaNL),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaSP FOREIGN KEY (MaSP) REFERENCES SANPHAM(MaSP),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVBep FOREIGN KEY (MaNhanVienBep) REFERENCES NHANVIEN(MaNhanVien),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVKho FOREIGN KEY (MaNhanVienKho) REFERENCES NHANVIEN(MaNhanVien),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_PX FOREIGN KEY (MaPhieuXuat) REFERENCES PHIEUXUATKHO(MaPhieuXuat),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_SoLuong CHECK (SoLuongYeuCau > 0),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_UuTien CHECK (MucDoUuTien IN (N'Khẩn cấp', N'Bình thường')),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_TrangThai CHECK (
+        TrangThai IN (
+            N'Chờ kho xử lý',
+            N'Đang chuẩn bị xuất',
+            N'Chờ nhập hàng NCC',
+            N'Đã xuất sang bếp',
+            N'Bếp đã nhận đủ',
+            N'Đã hủy'
+        )
+    )
 );
 
 GO

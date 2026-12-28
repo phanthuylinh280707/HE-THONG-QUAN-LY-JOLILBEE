@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from config import Config
+from config import Config, DEFAULT_VAT_RATE
 from utils.db import AppDBError, db_cursor, execute_write, query_all, query_one
 
 
@@ -25,8 +25,9 @@ def create_invoice_via_sp(
     phuong_thuc: str,
     ma_km: int | None = None,
     ma_tham_chieu: str | None = None,
+    thue_suat_vat: float = DEFAULT_VAT_RATE,
 ) -> int:
-    """Gọi dbo.sp_LapHoaDon (tự kiểm tra đơn/khuyến mãi/ưu đãi hạng thành viên và tạo THANHTOAN)."""
+    """Gọi dbo.sp_LapHoaDon (tự tính thuế VAT, khuyến mãi, ưu đãi hạng thành viên và tạo THANHTOAN)."""
     with db_cursor(commit=True) as cur:
         cur.execute(
             """
@@ -38,10 +39,11 @@ def create_invoice_via_sp(
                 @MaKM = ?,
                 @PhuongThuc = ?,
                 @MaThamChieu = ?,
+                @ThueSuatVAT = ?,
                 @MaHoaDon = @MaHD OUTPUT;
             SELECT @MaHD AS MaHoaDon;
             """,
-            (ma_don_hang, ma_nhan_vien_lap, ma_km, phuong_thuc, ma_tham_chieu or None),
+            (ma_don_hang, ma_nhan_vien_lap, ma_km, phuong_thuc, ma_tham_chieu or None, float(thue_suat_vat)),
         )
         while cur.description is None and cur.nextset():
             pass
@@ -49,6 +51,11 @@ def create_invoice_via_sp(
         if not row or row[0] is None:
             raise AppDBError("Không thể lập hóa đơn cho đơn hàng này.")
         return int(row[0])
+
+
+def get_invoice_id_by_order(ma_don_hang: int) -> int | None:
+    row = query_one("SELECT MaHoaDon FROM HOADON WHERE MaDonHang = ?", (int(ma_don_hang),))
+    return int(row["MaHoaDon"]) if row else None
 
 
 def list_invoices(search: str | None = None) -> list[dict[str, Any]]:
@@ -68,7 +75,10 @@ def list_invoices(search: str | None = None) -> list[dict[str, Any]]:
         f"""
         SELECT hd.MaHoaDon, hd.MaDonHang, hd.NgayLap,
                hd.TongTienHang, hd.TienGiamGia, hd.PhiGiaoHang,
-               (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+               ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+               ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
+               (hd.TongTienHang - hd.TienGiamGia) AS TienTruocThue,
+               (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan,
                nv.HoTen AS NhanVienLap,
                km.TenKM,
                kd.TenKenh, dh.LoaiPhucVu,
@@ -91,8 +101,6 @@ def list_invoices(search: str | None = None) -> list[dict[str, Any]]:
         """,
         params,
     )
-    for r in rows:
-        r.update(compute_vat_breakdown(r.get("TongThanhToan") or 0))
     return rows
 
 
@@ -101,9 +109,12 @@ def get_invoice_for_print(ma_hoa_don: int) -> dict[str, Any] | None:
         """
         SELECT hd.MaHoaDon, hd.MaDonHang, hd.NgayLap,
                hd.TongTienHang, hd.TienGiamGia, hd.PhiGiaoHang,
-               (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+               ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+               ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
+               (hd.TongTienHang - hd.TienGiamGia) AS TienTruocThue,
+               (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan,
                nv.HoTen AS NhanVienLap, km.TenKM,
-               dh.LoaiPhucVu, dh.SoBan, dh.SoThuTuMangDi, dh.GhiChu,
+               dh.LoaiPhucVu, dh.SoBan, dh.SoThuTuMangDi, dh.GhiChu, dh.TrangThaiDon,
                kd.TenKenh,
                kh.HoTen AS TenKhachHang, kh.SoDienThoai AS SDTKhach,
                h.TenHang, t.DiemTichLuy
@@ -139,7 +150,6 @@ def get_invoice_for_print(ma_hoa_don: int) -> dict[str, Any] | None:
         "SELECT SoDiem FROM LICHSU_DIEM WHERE MaHoaDon = ? AND LyDo = N'Tích điểm'",
         (ma_hoa_don,),
     )
-    inv.update(compute_vat_breakdown(inv.get("TongThanhToan") or 0))
     return inv
 
 
@@ -198,7 +208,7 @@ def apply_member_point_redemption(
             raise AppDBError("Số điểm tích lũy không đủ để đổi ưu đãi.")
 
         cur.execute(
-            "SELECT TongTienHang, TienGiamGia, PhiGiaoHang FROM HOADON WHERE MaHoaDon = ?",
+            "SELECT TongTienHang, TienGiamGia, PhiGiaoHang, ISNULL(ThueVATPhanTram, 0), ISNULL(TienThueVAT, 0) FROM HOADON WHERE MaHoaDon = ?",
             (ma_hoa_don,),
         )
         hd = cur.fetchone()
@@ -208,14 +218,21 @@ def apply_member_point_redemption(
         tong_hang = int(hd[0])
         giam_hien_tai = int(hd[1])
         phi_giao = int(hd[2])
+        vat_pct = float(hd[3] or 0)
+        vat_hien_tai = int(hd[4] or 0)
 
         # Giữ TienGiamGia <= TongTienHang và tổng thanh toán tối thiểu 1.000đ (CK_THANHTOAN_SoTien > 0)
         max_by_goods = max(0, tong_hang - giam_hien_tai)
-        current_payable = tong_hang - giam_hien_tai + phi_giao
+        current_payable = tong_hang - giam_hien_tai + vat_hien_tai + phi_giao
         max_by_payable = max(0, current_payable - 1000)
         applied = min(int(discount_vnd), max_by_goods, max_by_payable)
         if applied <= 0:
             return 0
+
+        new_giam = giam_hien_tai + applied
+        new_truoc_thue = max(0, tong_hang - new_giam)
+        new_vat = int(round(new_truoc_thue * vat_pct / 100))
+        new_payable = max(1000, new_truoc_thue + new_vat + phi_giao)
 
         cur.execute(
             "UPDATE THETHANHVIEN SET DiemTichLuy = DiemTichLuy - ? WHERE MaThe = ?",
@@ -229,10 +246,9 @@ def apply_member_point_redemption(
             (ma_the, ma_hoa_don, -int(redeem_points)),
         )
         cur.execute(
-            "UPDATE HOADON SET TienGiamGia = TienGiamGia + ? WHERE MaHoaDon = ?",
-            (applied, ma_hoa_don),
+            "UPDATE HOADON SET TienGiamGia = ?, TienThueVAT = ? WHERE MaHoaDon = ?",
+            (new_giam, new_vat, ma_hoa_don),
         )
-        new_payable = current_payable - applied
         cur.execute(
             "UPDATE THANHTOAN SET SoTien = ? WHERE MaHoaDon = ?",
             (new_payable, ma_hoa_don),

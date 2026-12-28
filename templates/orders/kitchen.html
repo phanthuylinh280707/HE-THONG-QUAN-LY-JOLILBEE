@@ -6,11 +6,27 @@
         <h2 class="fw-bold mb-0"><i class="bi bi-fire text-danger"></i> Màn hình Hàng đợi Bếp (KDS)</h2>
         <div class="text-muted small">Dữ liệu đọc trực tiếp từ <code>vw_ChiTietDonHang</code> · Cập nhật qua <code>sp_CapNhatTrangThaiDon</code></div>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{{ url_for('order.kitchen_recipes') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-journal-text"></i> Tra cứu công thức</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('order.kitchen_recipes') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-journal-text"></i> Công thức định lượng</a>
+        <a href="{{ url_for('order.kitchen_requests') }}" class="btn btn-warning btn-sm text-dark fw-semibold">
+            <i class="bi bi-megaphone"></i> Báo hết / Yêu cầu kho
+            {% if replenish_summary and replenish_summary.ChoBepXacNhan > 0 %}
+                <span class="badge bg-danger ms-1">{{ replenish_summary.ChoBepXacNhan }} chờ nhận</span>
+            {% endif %}
+        </a>
         <a href="{{ url_for('order.kitchen') }}" class="btn btn-jb btn-sm"><i class="bi bi-arrow-clockwise"></i> Làm mới</a>
     </div>
 </div>
+
+{% if replenish_summary and replenish_summary.ChoBepXacNhan > 0 %}
+<div class="alert alert-primary border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <i class="bi bi-box-seam-fill"></i>
+        <strong>Kho đã xuất bổ sung nguyên liệu:</strong> Hiện có <strong>{{ replenish_summary.ChoBepXacNhan }} phiếu</strong> đang ở trạng thái <em>Đã xuất sang bếp</em>, cần Nhân viên bếp kiểm tra và xác nhận đã nhận đủ.
+    </div>
+    <a href="{{ url_for('order.kitchen_requests', status='Đã xuất sang bếp') }}" class="btn btn-primary btn-sm">Xác nhận nhận hàng</a>
+</div>
+{% endif %}
 
 <div class="row g-3">
     {% for o in queue %}

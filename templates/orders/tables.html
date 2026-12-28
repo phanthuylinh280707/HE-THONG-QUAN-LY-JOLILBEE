@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Sơ đồ bàn tại quán — {{ STORE_NAME }}{% endblock %}
+{% block extra_css %}
+<style>
+.cinema-counter-bar {
+    background: linear-gradient(90deg, #c8102e 0%, #e63946 50%, #c8102e 100%);
+    color: #fff;
+    border-radius: 0 0 28px 28px;
+    padding: 10px 18px;
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    box-shadow: 0 6px 14px rgba(200, 16, 46, 0.2);
+}
+.table-seat-card {
+    border-radius: 16px;
+    border: 2px solid #dee2e6;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    background: #fff;
+}
+.table-seat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+.table-seat-card.state-empty {
+    border-color: #198754;
+    background: #f0fbf4;
+}
+.table-seat-card.state-busy {
+    border-color: #dc3545;
+    background: #fff3f4;
+}
+.table-seat-card.state-clean {
+    border-color: #ffc107;
+    background: #fffbeb;
+}
+.table-seat-card.state-reserved {
+    border-color: #0d6efd;
+    background: #eff6ff;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap-fill text-danger"></i> Sơ đồ bàn ăn trực quan tại cơ sở</h2>
+        <div class="text-muted small">
+            Đồng bộ trực tiếp giữa <strong>Phục vụ</strong> (bấm báo <em>Bàn trống</em> sau khi dọn) và <strong>Thu ngân</strong> (xem bàn xanh trống để xếp khách &amp; tạo đơn POS) · Tự động cập nhật mỗi 8 giây.
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('order.pos') }}" class="btn btn-jb btn-sm"><i class="bi bi-plus-circle"></i> Tạo đơn POS</a>
+        <a href="{{ url_for('order.table_map') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i> Làm mới ngay</a>
+    </div>
+</div>
+
+<!-- Chú giải màu trạng thái + KPI số lượng bàn -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 border-start border-4 border-success">
+            <div class="small text-muted">🟢 Bàn trống (Sẵn sàng xếp khách)</div>
+            <div class="fs-2 fw-bold text-success" id="cntTrong">{{ summary.Trong }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 border-start border-4 border-danger">
+            <div class="small text-muted">🔴 Đang phục vụ khách</div>
+            <div class="fs-2 fw-bold text-danger" id="cntBusy">{{ summary.DangPhucVu }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 border-start border-4 border-warning">
+            <div class="small text-muted">🟡 Chờ Phục vụ dọn bàn</div>
+            <div class="fs-2 fw-bold text-warning" id="cntClean">{{ summary.ChoDon }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 border-start border-4 border-primary">
+            <div class="small text-muted">🔵 Đã giữ chỗ</div>
+            <div class="fs-2 fw-bold text-primary" id="cntReserved">{{ summary.DaGiuCho }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Thanh định hướng kiểu sơ đồ rạp chiếu phim -->
+<div class="cinema-counter-bar mb-4">
+    <i class="bi bi-shop-window text-warning"></i> QUẦY GỌI MÓN THU NGÂN &amp; CỬA VÀO — JOLLIBEE 156 NGUYỄN HUỆ, HUẾ
+    <span class="badge bg-warning text-dark ms-2" id="tableSyncBadge"><i class="bi bi-broadcast"></i> Đang đồng bộ trực tiếp</span>
+</div>
+
+<!-- Sơ đồ từng khu vực bàn -->
+{% for zone in zones %}
+<div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <span class="fw-bold text-danger"><i class="bi bi-geo-alt-fill"></i> {{ zone.KhuVuc }}</span>
+        <span class="small text-muted">{{ zone.Tables|length }} bàn</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            {% for t in zone.Tables %}
+            {% set cls = 'state-empty' if t.TrangThai == 'Trống' else ('state-busy' if t.TrangThai == 'Đang phục vụ' else ('state-clean' if t.TrangThai == 'Chờ dọn' else 'state-reserved')) %}
+            <div class="col-6 col-md-4 col-lg-3">
+                <div class="table-seat-card p-3 h-100 d-flex flex-column {{ cls }}" data-table-card="{{ t.SoBan }}">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <div class="fw-bold fs-5">{{ t.TenBan }}</div>
+                            <div class="text-muted small"><i class="bi bi-people"></i> {{ t.SoChoNgoi }} chỗ ngồi</div>
+                        </div>
+                        <span class="badge bg-{{ t.TrangThai|badge }} table-status-badge">{{ t.TrangThai }}</span>
+                    </div>
+
+                    <div class="small mb-2 flex-grow-1">
+                        {% if t.MaDonHangHienTai %}
+                            <div class="fw-semibold text-danger">
+                                Đơn <a href="{{ url_for('order.order_detail', order_id=t.MaDonHangHienTai) }}" class="text-danger">#{{ t.MaDonHangHienTai }}</a>
+                                {% if t.TrangThaiDonHienTai %}<span class="text-muted">({{ t.TrangThaiDonHienTai }})</span>{% endif %}
+                            </div>
+                        {% endif %}
+                        {% if t.GhiChu %}
+                            <div class="text-muted">{{ t.GhiChu }}</div>
+                        {% endif %}
+                        {% if t.NguoiCapNhat %}
+                            <div class="text-muted" style="font-size: 0.72rem;">Cập nhật: {{ t.NguoiCapNhat }} · {{ t.CapNhatLuc|dt }}</div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Nút thao tác 1 chạm cho Phục vụ & Thu ngân -->
+                    <div class="d-grid gap-1 mt-auto">
+                        {% if t.TrangThai == 'Trống' %}
+                            <a href="{{ url_for('order.pos', so_ban=t.SoBan) }}" class="btn btn-jb btn-sm fw-semibold">
+                                <i class="bi bi-person-plus-fill"></i> Xếp khách &amp; Tạo đơn POS
+                            </a>
+                            <div class="d-flex gap-1">
+                                <form method="post" action="{{ url_for('order.update_table_status_route', so_ban=t.SoBan) }}" class="flex-fill">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="trang_thai" value="Đang phục vụ">
+                                    <input type="hidden" name="ghi_chu" value="Đã xếp khách ngồi tại bàn">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm w-100">Có khách</button>
+                                </form>
+                                <form method="post" action="{{ url_for('order.update_table_status_route', so_ban=t.SoBan) }}" class="flex-fill">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="trang_thai" value="Đã giữ chỗ">
+                                    <input type="hidden" name="ghi_chu" value="Thu ngân đang giữ chỗ cho khách">
+                                    <button type="submit" class="btn btn-outline-primary btn-sm w-100">Giữ chỗ</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <form method="post" action="{{ url_for('order.update_table_status_route', so_ban=t.SoBan) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="trang_thai" value="Trống">
+                                <input type="hidden" name="ghi_chu" value="Phục vụ đã dọn sạch — Bàn trống">
+                                <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">
+                                    <i class="bi bi-check-circle-fill"></i> Báo Bàn trống
+                                </button>
+                            </form>
+                            {% if t.TrangThai != 'Chờ dọn' %}
+                            <form method="post" action="{{ url_for('order.update_table_status_route', so_ban=t.SoBan) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="trang_thai" value="Chờ dọn">
+                                <input type="hidden" name="ghi_chu" value="Khách vừa rời đi — cần dọn bàn">
+                                <button type="submit" class="btn btn-outline-warning text-dark btn-sm w-100">Chuyển Chờ dọn</button>
+                            </form>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    let lastHash = "";
+    async function pollTables() {
+        try {
+            const resp = await fetch("{{ url_for('order.api_tables_status') }}");
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data.summary || !Array.isArray(data.tables)) return;
+
+            document.getElementById("cntTrong").textContent = data.summary.Trong;
+            document.getElementById("cntBusy").textContent = data.summary.DangPhucVu;
+            document.getElementById("cntClean").textContent = data.summary.ChoDon;
+            document.getElementById("cntReserved").textContent = data.summary.DaGiuCho;
+
+            const currentHash = data.tables.map(t => `${t.SoBan}:${t.TrangThai}:${t.MaDonHangHienTai || ''}`).join("|");
+            if (lastHash && currentHash !== lastHash) {
+                window.location.reload();
+                return;
+            }
+            lastHash = currentHash;
+
+            const badge = document.getElementById("tableSyncBadge");
+            if (badge) {
+                badge.innerHTML = `<i class="bi bi-broadcast"></i> Đồng bộ ${new Date().toLocaleTimeString("vi-VN")}`;
+            }
+        } catch (_e) {}
+    }
+    setTimeout(pollTables, 1500);
+    setInterval(pollTables, 8000);
+})();
+</script>
+{% endblock %}

@@ -29,6 +29,8 @@ class Config:
     STORE_ADDRESS = "156 Nguyễn Huệ, phường Vĩnh Ninh, thành phố Huế"
     STORE_HOURS = "08:30 – 22:00 hằng ngày"
     STORE_HOTLINE = "1900 1533"
+    STORE_TAX_CODE = "0303883266-015"
+    DEFAULT_VAT_RATE = 8.0  # Thuế GTGT ngành F&B (8%)
     VAT_RATE = int(os.getenv("VAT_RATE", "8"))
 
 
@@ -87,3 +89,22 @@ INGREDIENT_GROUPS = [
 ]
 
 LOSS_REASONS = ["Hư hỏng", "Quá hạn", "Rơi vỡ", "Hao hụt chế biến"]
+
+REPLENISH_PRIORITIES = ["Khẩn cấp", "Bình thường"]
+REPLENISH_STATUSES = [
+    "Chờ kho xử lý",
+    "Đang chuẩn bị xuất",
+    "Chờ nhập hàng NCC",
+    "Đã xuất sang bếp",
+    "Bếp đã nhận đủ",
+    "Đã hủy",
+]
+
+DEFAULT_VAT_RATE = 8.0
+
+TABLE_STATUSES = [
+    "Trống",
+    "Đang phục vụ",
+    "Chờ dọn",
+    "Đã giữ chỗ",
+]

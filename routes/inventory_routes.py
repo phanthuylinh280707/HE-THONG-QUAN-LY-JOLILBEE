@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from config import INGREDIENT_GROUPS, LOSS_REASONS, ROLE_MANAGER, ROLE_WAREHOUSE
+from config import INGREDIENT_GROUPS, LOSS_REASONS, REPLENISH_STATUSES, ROLE_MANAGER, ROLE_WAREHOUSE
 from models import inventory_model, menu_model
 from utils.auth import current_user, role_required
 from utils.db import AppDBError
@@ -26,9 +26,11 @@ def overview():
         low_alerts = inventory_model.list_low_stock_alerts(ref_date=ref_date)
         expired_lots = inventory_model.list_expired_lots(ref_date=ref_date)
         expiring_lots = inventory_model.list_expiring_lots(days=warn_days, ref_date=ref_date)
+        replenish_summary = inventory_model.count_replenishment_summary()
     except AppDBError as exc:
         flash(exc.message, "danger")
         stocks, lots, low_alerts, expired_lots, expiring_lots = [], [], [], [], []
+        replenish_summary = {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
     return render_template(
         "inventory/overview.html",
         stocks=stocks,
@@ -36,6 +38,7 @@ def overview():
         low_alerts=low_alerts,
         expired_lots=expired_lots,
         expiring_lots=expiring_lots,
+        replenish_summary=replenish_summary,
         ref_date=ref_date or "",
         warn_days=warn_days,
     )
@@ -255,6 +258,10 @@ def imports():
         flash(exc.message, "danger")
         receipts, suppliers, ingredients = [], [], []
     today = date.today()
+    prefill_nl = (request.args.get("ma_nl") or "").strip()
+    prefill_ncc = (request.args.get("ma_ncc") or "").strip()
+    prefill_qty = (request.args.get("qty") or "").strip()
+    prefill_note = (request.args.get("note") or "").strip()
     return render_template(
         "inventory/imports.html",
         receipts=receipts,
@@ -262,6 +269,10 @@ def imports():
         ingredients=ingredients,
         today_str=today.isoformat(),
         default_exp_str=(today + timedelta(days=30)).isoformat(),
+        prefill_nl=int(prefill_nl) if prefill_nl.isdigit() else None,
+        prefill_ncc=int(prefill_ncc) if prefill_ncc.isdigit() else None,
+        prefill_qty=prefill_qty,
+        prefill_note=prefill_note,
     )
 
 
@@ -407,3 +418,85 @@ def approve_loss(hh_id: int):
     except AppDBError as exc:
         flash(exc.message, "danger")
     return redirect(url_for("inventory.losses"))
+
+
+# --- 25. Chu trình tiếp nhận & xuất bổ sung nguyên liệu theo yêu cầu từ Bếp ---
+
+
+@inventory_bp.route("/requests")
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def kitchen_requests():
+    selected_status = (request.args.get("status") or "").strip()
+    try:
+        requests_list = inventory_model.list_replenishment_requests(status=selected_status or None)
+        available_lots = inventory_model.list_stock_by_lot(only_remaining=True)
+        summary = inventory_model.count_replenishment_summary()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        requests_list, available_lots = [], []
+        summary = {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
+
+    lots_by_nl: dict[int, list[dict]] = {}
+    for lot in available_lots:
+        if lot.get("ExpiryInfo", {}).get("code") == "expired":
+            continue
+        lots_by_nl.setdefault(int(lot["MaNL"]), []).append(lot)
+
+    return render_template(
+        "inventory/requests.html",
+        requests_list=requests_list,
+        lots_by_nl=lots_by_nl,
+        statuses=REPLENISH_STATUSES,
+        selected_status=selected_status,
+        summary=summary,
+    )
+
+
+@inventory_bp.route("/requests/<int:req_id>/status", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def update_kitchen_request_status(req_id: int):
+    user = current_user()
+    trang_thai = (request.form.get("trang_thai") or "").strip()
+    phan_hoi = (request.form.get("phan_hoi_kho") or "").strip()
+    try:
+        inventory_model.warehouse_update_replenishment_status(
+            req_id, trang_thai, int(user["MaNhanVien"]), phan_hoi_kho=phan_hoi
+        )
+        flash(f"Đã cập nhật phiếu yêu cầu #{req_id} sang trạng thái '{trang_thai}'.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.kitchen_requests"))
+
+
+@inventory_bp.route("/requests/<int:req_id>/fulfill", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def fulfill_kitchen_request(req_id: int):
+    user = current_user()
+    ma_lo_raw = (request.form.get("ma_lo") or "").strip()
+    sl_raw = (request.form.get("so_luong_thuc_xuat") or "").strip()
+    phan_hoi = (request.form.get("phan_hoi_kho") or "").strip()
+
+    custom_ma_lo = int(ma_lo_raw) if ma_lo_raw.isdigit() else None
+    custom_qty = None
+    if sl_raw:
+        try:
+            custom_qty = float(sl_raw)
+        except ValueError:
+            flash("Số lượng xuất không hợp lệ.", "danger")
+            return redirect(url_for("inventory.kitchen_requests"))
+
+    try:
+        ma_px = inventory_model.warehouse_fulfill_replenishment_fefo(
+            req_id,
+            int(user["MaNhanVien"]),
+            phan_hoi_kho=phan_hoi,
+            custom_ma_lo=custom_ma_lo,
+            so_luong_thuc_xuat=custom_qty,
+        )
+        flash(
+            f"Đã tự động lập phiếu xuất kho #{ma_px} (theo lô FEFO) và chuyển phiếu #{req_id} sang 'Đã xuất sang bếp'!",
+            "success",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.kitchen_requests"))

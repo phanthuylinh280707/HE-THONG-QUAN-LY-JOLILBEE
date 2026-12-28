@@ -193,20 +193,27 @@ def calculate_checkout_pricing(
     member_rate_pct: float = 0.0,
     redeem_discount: int = 0,
     delivery_fee: int = 0,
-) -> dict[str, int]:
-    """Tính chi tiết tạm tính khớp chính xác với công thức sp_LapHoaDon + đổi điểm."""
+    vat_rate_pct: float = 8.0,
+) -> dict[str, Any]:
+    """Tính chi tiết tạm tính khớp chính xác với công thức sp_LapHoaDon (có VAT 8%) + đổi điểm."""
     giam_km = max(0, min(int(promo_discount), int(subtotal)))
     giam_hang = round((int(subtotal) - giam_km) * float(member_rate_pct or 0) / 100)
     remaining_for_redeem = max(0, int(subtotal) - giam_km - giam_hang)
     giam_diem = max(0, min(int(redeem_discount), remaining_for_redeem))
     tong_giam = giam_km + giam_hang + giam_diem
-    payable = max(0, int(subtotal) - tong_giam + int(delivery_fee))
+    tien_truoc_thue = max(0, int(subtotal) - tong_giam)
+    vat_pct = max(0.0, float(vat_rate_pct if vat_rate_pct is not None else 8.0))
+    tien_vat = round(tien_truoc_thue * vat_pct / 100)
+    payable = max(0, tien_truoc_thue + tien_vat + int(delivery_fee))
     return {
         "TongTienHang": int(subtotal),
         "GiamKhuyenMai": giam_km,
         "GiamHangThanhVien": giam_hang,
         "GiamDoiDiem": giam_diem,
         "TongGiamGia": tong_giam,
+        "TienTruocThue": tien_truoc_thue,
+        "ThueVATPhanTram": vat_pct,
+        "TienThueVAT": tien_vat,
         "PhiGiaoHang": int(delivery_fee),
         "TongThanhToan": payable,
     }

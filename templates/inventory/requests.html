@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Yêu cầu bổ sung từ Bếp — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-bell-fill text-danger"></i> Tiếp nhận &amp; Xuất bổ sung nguyên liệu cho Bếp</h2>
+        <div class="text-muted small">
+            Nhân viên kho kiểm tra tồn khả dụng, xuất tự động theo lô <strong>FEFO</strong> (cận hạn xuất trước — tạo <code>PHIEUXUATKHO</code>) hoặc lập <code>PHIEUNHAPKHO</code> từ NCC nếu kho cũng hết.
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('inventory.overview') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-box-seam"></i> Tồn kho</a>
+        <a href="{{ url_for('inventory.exports') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-up"></i> Phiếu xuất kho</a>
+        <a href="{{ url_for('inventory.imports') }}" class="btn btn-jb btn-sm"><i class="bi bi-box-arrow-in-down"></i> Phiếu nhập kho</a>
+    </div>
+</div>
+
+<!-- KPI tổng hợp -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Cần kho xử lý</div>
+            <div class="fs-3 fw-bold text-danger">{{ summary.ChoKhoXuLy }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Khẩn cấp từ Bếp</div>
+            <div class="fs-3 fw-bold text-danger">{{ summary.KhanCap }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Đang chờ nhập NCC</div>
+            <div class="fs-3 fw-bold text-warning">{{ summary.ChoNhapNCC }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Đã xuất — Chờ Bếp xác nhận</div>
+            <div class="fs-3 fw-bold text-primary">{{ summary.ChoBepXacNhan }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Bộ lọc trạng thái -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{{ url_for('inventory.kitchen_requests') }}" class="btn btn-sm {{ 'btn-jb' if not selected_status else 'btn-outline-secondary' }}">Tất cả</a>
+    {% for st in statuses %}
+    <a href="{{ url_for('inventory.kitchen_requests', status=st) }}" class="btn btn-sm {{ 'btn-jb' if selected_status == st else 'btn-outline-secondary' }}">{{ st }}</a>
+    {% endfor %}
+</div>
+
+<!-- Danh sách yêu cầu & thao tác xử lý của Kho -->
+<div class="d-flex flex-column gap-3">
+    {% for r in requests_list %}
+    {% set nl_lots = lots_by_nl.get(r.MaNL, []) %}
+    {% set has_enough = r.TonKhoHienTai >= r.SoLuongYeuCau %}
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden {{ 'border border-danger' if r.TrangThai == 'Chờ kho xử lý' and r.MucDoUuTien == 'Khẩn cấp' else '' }}">
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <span class="fw-bold text-danger fs-6">Phiếu #{{ r.MaYeuCau }}</span>
+                <span class="badge bg-{{ r.MucDoUuTien|badge }} ms-1">{{ r.MucDoUuTien }}</span>
+                <span class="badge bg-{{ r.TrangThai|badge }} ms-1">{{ r.TrangThai }}</span>
+                <span class="text-muted small ms-2"><i class="bi bi-clock"></i> {{ r.ThoiGianYeuCau|dt }} · Bếp gửi: <strong>{{ r.NhanVienBep }}</strong></span>
+            </div>
+            <div>
+                {% if r.MaPhieuXuat %}
+                    <a href="{{ url_for('inventory.exports') }}" class="badge bg-primary text-decoration-none">
+                        <i class="bi bi-box-arrow-up"></i> Phiếu xuất #{{ r.MaPhieuXuat }} ({{ r.TrangThaiPhieuXuat }})
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-center">
+                <div class="col-lg-5">
+                    <div class="fs-5 fw-bold">{{ r.TenNL }}</div>
+                    <div class="small">
+                        Yêu cầu bổ sung: <strong class="text-danger fs-6">{{ r.SoLuongYeuCau|num }} {{ r.DonViTinh }}</strong>
+                        · Tồn khả dụng còn hạn:
+                        <strong class="{{ 'text-success' if has_enough else 'text-danger' }}">{{ r.TonKhoHienTai|num }} {{ r.DonViTinh }}</strong>
+                    </div>
+                    {% if r.TenSP %}<div class="small text-primary mt-1"><i class="bi bi-egg-fried"></i> Món đang thiếu: <strong>{{ r.TenSP }}</strong></div>{% endif %}
+                    {% if r.LyDo %}<div class="small text-muted mt-1"><i class="bi bi-chat-left-text"></i> Ghi chú Bếp: {{ r.LyDo }}</div>{% endif %}
+                    {% if r.PhanHoiKho %}<div class="small text-info-emphasis mt-1"><i class="bi bi-reply"></i> Phản hồi Kho: {{ r.PhanHoiKho }}</div>{% endif %}
+                </div>
+
+                <div class="col-lg-7">
+                    {% if r.TrangThai in ['Chờ kho xử lý', 'Đang chuẩn bị xuất', 'Chờ nhập hàng NCC'] %}
+                        <!-- Nhánh A: Kho xuất trực tiếp sang Bếp (FEFO) -->
+                        <form method="post" action="{{ url_for('inventory.fulfill_kitchen_request', req_id=r.MaYeuCau) }}" class="p-3 rounded-3 bg-light border mb-2">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <div class="small fw-bold text-success mb-2"><i class="bi bi-box-arrow-up"></i> Nhánh A: Xuất kho ngay sang Bếp (tự lập PHIEUXUATKHO)</div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-5">
+                                    <label class="form-label small mb-1">Chọn lô xuất (ưu tiên FEFO)</label>
+                                    <select name="ma_lo" class="form-select form-select-sm">
+                                        <option value="">Tự động phân bổ FEFO (hết hạn sớm nhất)</option>
+                                        {% for l in nl_lots %}
+                                        <option value="{{ l.MaLo }}">Lô #{{ l.MaLo }} — Còn {{ l.ConLai|num }} {{ l.DonViTinh }} (HSD {{ l.HanSuDung|d }})</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small mb-1">SL xuất</label>
+                                    <input type="number" step="0.01" min="0.01" name="so_luong_thuc_xuat" value="{{ r.SoLuongYeuCau }}" class="form-control form-control-sm" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small mb-1">Ghi chú xuất</label>
+                                    <input type="text" name="phan_hoi_kho" class="form-control form-control-sm" placeholder="VD: Đã giao qua cửa bếp">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold" {% if not nl_lots %}disabled title="Kho không còn lô hợp lệ"{% endif %}>
+                                        Xuất ngay
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+
+                        <!-- Nhánh B: Tiếp nhận / Báo hết trong kho -> Nhập NCC -->
+                        <div class="d-flex flex-wrap gap-2 justify-content-end">
+                            {% if r.TrangThai == 'Chờ kho xử lý' %}
+                            <form method="post" action="{{ url_for('inventory.update_kitchen_request_status', req_id=r.MaYeuCau) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="trang_thai" value="Đang chuẩn bị xuất">
+                                <input type="hidden" name="phan_hoi_kho" value="Kho đã tiếp nhận, đang soạn hàng theo lô FEFO">
+                                <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-hourglass-split"></i> Tiếp nhận chuẩn bị</button>
+                            </form>
+                            {% endif %}
+
+                            {% if r.TrangThai != 'Chờ nhập hàng NCC' %}
+                            <form method="post" action="{{ url_for('inventory.update_kitchen_request_status', req_id=r.MaYeuCau) }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="trang_thai" value="Chờ nhập hàng NCC">
+                                <input type="hidden" name="phan_hoi_kho" value="Kho không đủ tồn khả dụng — đã báo đặt nhập bổ sung từ NCC">
+                                <button type="submit" class="btn btn-outline-warning text-dark btn-sm"><i class="bi bi-truck"></i> Kho hết → Báo chờ nhập NCC</button>
+                            </form>
+                            {% endif %}
+
+                            <a href="{{ url_for('inventory.imports', ma_nl=r.MaNL, ma_ncc=r.MaNCCChinh or '', qty=r.SoLuongYeuCau, note='Nhập gấp theo yêu cầu bếp #' ~ r.MaYeuCau) }}"
+                               class="btn btn-jb btn-sm">
+                                <i class="bi bi-box-arrow-in-down"></i> Lập phiếu nhập NCC{% if r.TenNCCChinh %} ({{ r.TenNCCChinh[:22] }}...){% endif %}
+                            </a>
+                        </div>
+                    {% elif r.TrangThai == 'Đã xuất sang bếp' %}
+                        <div class="alert alert-primary py-2 px-3 mb-0 small">
+                            <i class="bi bi-check2"></i> Kho đã xuất hàng (Phiếu xuất <strong>#{{ r.MaPhieuXuat }}</strong>). Đang chờ <strong>Nhân viên bếp</strong> bấm xác nhận <em>Đã nhận đủ</em>.
+                        </div>
+                    {% elif r.TrangThai == 'Bếp đã nhận đủ' %}
+                        <div class="alert alert-success py-2 px-3 mb-0 small">
+                            <i class="bi bi-check-circle-fill"></i> Chu trình hoàn tất lúc {{ r.ThoiGianHoanTat|dt }} — Bếp đã xác nhận nhận đủ và Phiếu xuất #{{ r.MaPhieuXuat }} đã được chốt.
+                        </div>
+                    {% else %}
+                        <div class="text-muted small text-end">Phiếu đã hủy.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-success text-center py-4 rounded-4">
+        <i class="bi bi-check-circle fs-3 d-block mb-2"></i>
+        Hiện không có phiếu yêu cầu bổ sung nguyên liệu nào từ bộ phận Bếp!
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

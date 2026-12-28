@@ -37,13 +37,15 @@
                         <ul class="dropdown-menu">
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.pos') }}"><i class="bi bi-plus-circle text-danger"></i> Tạo đơn POS đa kênh</a></li>
+                                <li><a class="dropdown-item fw-semibold text-success" href="{{ url_for('order.table_map') }}"><i class="bi bi-grid-3x3-gap-fill"></i> Sơ đồ bàn tại quán</a></li>
                             {% endif %}
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_KITCHEN, ROLE_DELIVERY, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.list_orders') }}"><i class="bi bi-receipt"></i> Quản lý đơn hàng</a></li>
                             {% endif %}
                             {% if role in [ROLE_KITCHEN, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.kitchen') }}"><i class="bi bi-fire text-danger"></i> Hàng đợi Bếp (KDS)</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('order.kitchen_recipes') }}"><i class="bi bi-journal-text"></i> Công thức chế biến</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('order.kitchen_recipes') }}"><i class="bi bi-journal-text text-primary"></i> Công thức định lượng món ăn</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('order.kitchen_requests') }}"><i class="bi bi-megaphone text-warning"></i> Báo hết / Yêu cầu kho bổ sung</a></li>
                             {% endif %}
                             {% if role in [ROLE_DELIVERY, ROLE_CASHIER, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.delivery') }}"><i class="bi bi-bicycle"></i> Điều phối giao hàng</a></li>
@@ -64,7 +66,8 @@
                             <i class="bi bi-box-seam"></i> Kho
                         </a>
                         <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('inventory.overview') }}">Tồn kho & Cảnh báo</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('inventory.overview') }}">Tồn kho &amp; Cảnh báo</a></li>
+                            <li><a class="dropdown-item fw-semibold text-danger" href="{{ url_for('inventory.kitchen_requests') }}"><i class="bi bi-bell"></i> Yêu cầu bổ sung từ Bếp</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('inventory.imports') }}">Phiếu nhập theo lô</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('inventory.exports') }}">Phiếu xuất kho</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('inventory.losses') }}">Ghi nhận hao hụt</a></li>

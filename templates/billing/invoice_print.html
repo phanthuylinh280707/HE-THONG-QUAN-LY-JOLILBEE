@@ -1,9 +1,24 @@
 {% extends "base.html" %}
-{% block title %}In Hóa đơn #{{ inv.MaHoaDon }} — {{ STORE_NAME }}{% endblock %}
+{% block title %}Hóa đơn GTGT (VAT) #{{ inv.MaHoaDon }} — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3 no-print">
-    <a href="{{ url_for('billing.list_invoices') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Danh sách hóa đơn</a>
-    <button onclick="window.print()" class="btn btn-jb"><i class="bi bi-printer-fill"></i> In hóa đơn (Ctrl+P)</button>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    {% if is_public_view %}
+        <a href="{{ url_for('public.track_order', q=inv.MaDonHang) }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Theo dõi tiến độ đơn #{{ inv.MaDonHang }}
+        </a>
+    {% else %}
+        <a href="{{ url_for('billing.list_invoices') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Danh sách hóa đơn
+        </a>
+    {% endif %}
+    <div class="d-flex gap-2">
+        {% if is_public_view %}
+        <a href="{{ url_for('public.feedback', ma_don_hang=inv.MaDonHang) }}" class="btn btn-outline-warning text-dark btn-sm">
+            <i class="bi bi-star-fill text-warning"></i> Đánh giá đơn hàng
+        </a>
+        {% endif %}
+        <button onclick="window.print()" class="btn btn-jb"><i class="bi bi-printer-fill"></i> In hóa đơn VAT (Ctrl+P)</button>
+    </div>
 </div>
 
 <div class="invoice-sheet">
@@ -11,7 +26,9 @@
         <h3 class="fw-bold text-danger mb-1">JOLLIBEE VIỆT NAM</h3>
         <div class="fw-semibold">{{ STORE_NAME }}</div>
         <div class="small text-muted">{{ STORE_ADDRESS }} | Hotline: {{ STORE_HOTLINE }}</div>
-        <h5 class="fw-bold mt-3 mb-0">HÓA ĐƠN BÁN HÀNG #{{ inv.MaHoaDon }}</h5>
+        <div class="small text-muted">Mã số thuế (MST): <strong>{{ STORE_TAX_CODE }}</strong></div>
+        <h5 class="fw-bold mt-3 mb-0">HÓA ĐƠN GIÁ TRỊ GIA TĂNG (VAT) #{{ inv.MaHoaDon }}</h5>
+        <div class="small text-muted">Bản thể hiện hóa đơn điện tử bán hàng</div>
     </div>
 
     <div class="row g-2 small mb-3">
@@ -57,14 +74,22 @@
     </table>
 
     <div class="row justify-content-end">
-        <div class="col-sm-6">
+        <div class="col-sm-7 col-md-6">
             <table class="table table-sm table-borderless mb-0">
-                <tr><td>Tổng tiền hàng:</td><td class="text-end fw-semibold">{{ inv.TongTienHang|vnd }}</td></tr>
-                <tr><td>Giảm giá (KM + Thành viên):</td><td class="text-end text-success">-{{ inv.TienGiamGia|vnd }}</td></tr>
+                <tr><td>Tổng tiền hàng (chưa VAT):</td><td class="text-end fw-semibold">{{ inv.TongTienHang|vnd }}</td></tr>
+                <tr><td>Giảm giá (KM + Thành viên + Đổi điểm):</td><td class="text-end text-success">-{{ inv.TienGiamGia|vnd }}</td></tr>
+                <tr><td>Thành tiền trước thuế:</td><td class="text-end">{{ inv.TienTruocThue|vnd }}</td></tr>
+                <tr>
+                    <td>Thuế GTGT (VAT {{ inv.ThueVATPhanTram|num }}%):</td>
+                    <td class="text-end fw-semibold text-primary">+{{ inv.TienThueVAT|vnd }}</td>
+                </tr>
+                {% if inv.PhiGiaoHang > 0 %}
                 <tr><td>Phí giao hàng:</td><td class="text-end">{{ inv.PhiGiaoHang|vnd }}</td></tr>
-                <tr class="border-top text-muted small"><td>Thành tiền trước thuế:</td><td class="text-end">{{ inv.TienTruocThue|vnd }}</td></tr>
-                <tr class="text-muted small"><td>Thuế GTGT (VAT {{ inv.ThueSuatVAT }}% — đã gồm trong giá):</td><td class="text-end">{{ inv.TienThueVAT|vnd }}</td></tr>
-                <tr class="border-top fs-5 fw-bold text-danger"><td>TỔNG THANH TOÁN:</td><td class="text-end">{{ inv.TongThanhToan|vnd }}</td></tr>
+                {% endif %}
+                <tr class="border-top fs-5 fw-bold text-danger">
+                    <td>TỔNG THANH TOÁN (gồm VAT):</td>
+                    <td class="text-end">{{ inv.TongThanhToan|vnd }}</td>
+                </tr>
             </table>
         </div>
     </div>

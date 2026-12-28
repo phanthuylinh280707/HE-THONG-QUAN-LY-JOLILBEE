@@ -34,41 +34,63 @@
                             {% endfor %}
                         </tbody>
                         <tfoot class="table-light">
-                            <tr><th colspan="4" class="text-end">Tiền hàng:</th><th class="text-end">{{ pricing.TongTienHang|vnd }}</th></tr>
-                            {% if pricing.GiamKhuyenMai > 0 %}
-                            <tr><th colspan="4" class="text-end text-success">Giảm khuyến mãi hóa đơn:</th><th class="text-end text-success">-{{ pricing.GiamKhuyenMai|vnd }}</th></tr>
+                            <tr><th colspan="4" class="text-end">Tiền hàng (chưa VAT):</th><th class="text-end">{{ (order.HoaDon.TongTienHang if order.HoaDon else pricing.TongTienHang)|vnd }}</th></tr>
+                            {% if order.HoaDon %}
+                                {% if order.HoaDon.TienGiamGia > 0 %}
+                                <tr><th colspan="4" class="text-end text-success">Tổng giảm giá (KM + Thành viên + Đổi điểm):</th><th class="text-end text-success">-{{ order.HoaDon.TienGiamGia|vnd }}</th></tr>
+                                {% endif %}
+                                <tr><th colspan="4" class="text-end text-primary">Thuế GTGT (VAT {{ order.HoaDon.ThueVATPhanTram|num }}%):</th><th class="text-end text-primary">+{{ order.HoaDon.TienThueVAT|vnd }}</th></tr>
+                                {% if order.HoaDon.PhiGiaoHang > 0 %}
+                                <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ order.HoaDon.PhiGiaoHang|vnd }}</th></tr>
+                                {% endif %}
+                                <tr class="table-warning">
+                                    <th colspan="4" class="text-end fs-5">Tổng hóa đơn (đã gồm VAT):</th>
+                                    <th class="text-end fs-5 text-danger">{{ order.HoaDon.TongThanhToan|vnd }}</th>
+                                </tr>
+                            {% else %}
+                                {% if pricing.GiamKhuyenMai > 0 %}
+                                <tr><th colspan="4" class="text-end text-success">Giảm khuyến mãi hóa đơn:</th><th class="text-end text-success">-{{ pricing.GiamKhuyenMai|vnd }}</th></tr>
+                                {% endif %}
+                                {% if pricing.GiamHangThanhVien > 0 %}
+                                <tr><th colspan="4" class="text-end text-success">Ưu đãi thành viên ({{ order.TenHang }} {{ order.TyLeUuDai }}%):</th><th class="text-end text-success">-{{ pricing.GiamHangThanhVien|vnd }}</th></tr>
+                                {% endif %}
+                                {% if pricing.GiamDoiDiem > 0 %}
+                                <tr><th colspan="4" class="text-end text-success">Đổi điểm tích lũy ({{ saved_redeem }} điểm):</th><th class="text-end text-success">-{{ pricing.GiamDoiDiem|vnd }}</th></tr>
+                                {% endif %}
+                                <tr><th colspan="4" class="text-end text-primary">Thuế GTGT (VAT {{ pricing.ThueVATPhanTram|num }}%):</th><th class="text-end text-primary">+{{ pricing.TienThueVAT|vnd }}</th></tr>
+                                {% if delivery_fee > 0 %}
+                                <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ delivery_fee|vnd }}</th></tr>
+                                {% endif %}
+                                <tr class="table-warning">
+                                    <th colspan="4" class="text-end fs-5">Tổng cần thanh toán (gồm VAT):</th>
+                                    <th class="text-end fs-5 text-danger">{{ payable_total|vnd }}</th>
+                                </tr>
                             {% endif %}
-                            {% if pricing.GiamHangThanhVien > 0 %}
-                            <tr><th colspan="4" class="text-end text-success">Ưu đãi thành viên ({{ order.TenHang }} {{ order.TyLeUuDai }}%):</th><th class="text-end text-success">-{{ pricing.GiamHangThanhVien|vnd }}</th></tr>
-                            {% endif %}
-                            {% if pricing.GiamDoiDiem > 0 %}
-                            <tr><th colspan="4" class="text-end text-success">Đổi điểm tích lũy ({{ saved_redeem }} điểm):</th><th class="text-end text-success">-{{ pricing.GiamDoiDiem|vnd }}</th></tr>
-                            {% endif %}
-                            {% if delivery_fee > 0 %}
-                            <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ delivery_fee|vnd }}</th></tr>
-                            {% endif %}
-                            {% set pay_vat = vat_breakdown(payable_total) %}
-                            <tr class="small text-muted">
-                                <th colspan="4" class="text-end fw-normal">Thành tiền trước thuế:</th>
-                                <th class="text-end fw-normal">{{ pay_vat.TienTruocThue|vnd }}</th>
-                            </tr>
-                            <tr class="small text-muted">
-                                <th colspan="4" class="text-end fw-normal">Thuế GTGT (VAT {{ pay_vat.ThueSuatVAT }}% — đã gồm trong giá):</th>
-                                <th class="text-end fw-normal">{{ pay_vat.TienThueVAT|vnd }}</th>
-                            </tr>
-                            <tr class="table-warning">
-                                <th colspan="4" class="text-end fs-5">Tổng cần thanh toán:</th>
-                                <th class="text-end fs-5 text-danger">{{ payable_total|vnd }}</th>
-                            </tr>
                         </tfoot>
                     </table>
                 </div>
 
                 {% if order.HoaDon %}
-                <div class="alert alert-success mb-0">
-                    <i class="bi bi-check-circle-fill"></i> Đơn hàng đã được lập hóa đơn <strong>#{{ order.HoaDon.MaHoaDon }}</strong> và ghi nhận thanh toán thành công!
-                    <div class="mt-2">
-                        <a href="{{ url_for('public.track_order', q=order.MaDonHang) }}" class="btn btn-success btn-sm">Theo dõi trạng thái đơn hàng</a>
+                <div class="alert alert-success mb-0 rounded-4">
+                    <div class="fw-bold fs-6 mb-1">
+                        <i class="bi bi-receipt-cutoff"></i> Đã xuất Hóa đơn GTGT (VAT {{ order.HoaDon.ThueVATPhanTram|num }}%) #{{ order.HoaDon.MaHoaDon }}
+                    </div>
+                    <div class="small mb-2">
+                        Mã số thuế: <strong>{{ STORE_TAX_CODE }}</strong> · Tổng thanh toán đã gồm VAT: <strong class="text-danger">{{ order.HoaDon.TongThanhToan|vnd }}</strong>
+                        {% if order.ThanhToan %}
+                            · Hình thức: <strong>{{ order.ThanhToan[0].PhuongThuc }}</strong> ({{ order.ThanhToan[0].TrangThai }})
+                        {% endif %}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{{ url_for('public.public_invoice_view', order_id=order.MaDonHang) }}" class="btn btn-jb btn-sm">
+                            <i class="bi bi-printer-fill"></i> Xem &amp; In Hóa đơn VAT #{{ order.HoaDon.MaHoaDon }}
+                        </a>
+                        <a href="{{ url_for('public.track_order', q=order.MaDonHang) }}" class="btn btn-success btn-sm">
+                            <i class="bi bi-broadcast"></i> Theo dõi tiến độ đơn hàng (trực tiếp)
+                        </a>
+                        <a href="{{ url_for('public.feedback', ma_don_hang=order.MaDonHang) }}" class="btn btn-outline-warning text-dark btn-sm">
+                            <i class="bi bi-star-fill text-warning"></i> Đánh giá sao
+                        </a>
                     </div>
                 </div>
                 {% endif %}

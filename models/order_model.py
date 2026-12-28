@@ -268,7 +268,7 @@ def list_orders(
                hd.MaHoaDon,
                (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0)
                 FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
-               (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan
+               (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan
         FROM DONHANG dh
         JOIN KENHDATHANG kd   ON kd.MaKenh = dh.MaKenh
         JOIN NHANVIEN nv      ON nv.MaNhanVien = dh.MaNhanVien
@@ -338,7 +338,10 @@ def get_order_detail(ma_don_hang: int) -> dict[str, Any] | None:
     order["HoaDon"] = query_one(
         """
         SELECT hd.*, nv.HoTen AS NhanVienLap, km.TenKM,
-               (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan
+               ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+               ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
+               (hd.TongTienHang - hd.TienGiamGia) AS TienTruocThue,
+               (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan
         FROM HOADON hd
         JOIN NHANVIEN nv ON nv.MaNhanVien = hd.MaNhanVienLap
         LEFT JOIN KHUYENMAI km ON km.MaKM = hd.MaKM
@@ -361,6 +364,65 @@ def get_order_detail(ma_don_hang: int) -> dict[str, Any] | None:
     return order
 
 
+def list_orders_by_ids(order_ids: list[int]) -> list[dict[str, Any]]:
+    """Lấy danh sách đơn hàng theo tập mã đơn (dùng cho đơn vừa đặt trong phiên trình duyệt của khách)."""
+    clean_ids = [int(i) for i in order_ids if str(i).isdigit()]
+    if not clean_ids:
+        return []
+    placeholders = ",".join("?" for _ in clean_ids)
+    rows = query_all(
+        f"""
+        SELECT dh.MaDonHang, dh.NgayDat, kd.TenKenh, dh.LoaiPhucVu, dh.SoBan,
+               dh.SoThuTuMangDi, dh.TrangThaiDon, hd.MaHoaDon,
+               ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+               ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
+               (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0) FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
+               (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan,
+               tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
+        FROM DONHANG dh
+        JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
+        LEFT JOIN HOADON hd ON hd.MaDonHang = dh.MaDonHang
+        OUTER APPLY (
+            SELECT TOP 1 PhuongThuc, TrangThai FROM THANHTOAN WHERE MaHoaDon = hd.MaHoaDon ORDER BY ThoiGian DESC
+        ) tt
+        WHERE dh.MaDonHang IN ({placeholders})
+        ORDER BY dh.NgayDat DESC, dh.MaDonHang DESC
+        """,
+        tuple(clean_ids),
+    )
+    for r in rows:
+        _hydrate_public_order_row(r)
+    return rows
+
+
+def _hydrate_public_order_row(r: dict[str, Any]) -> None:
+    ma_don = int(r["MaDonHang"])
+    r["ChiTiet"] = query_all(
+        "SELECT STT, TenMon, SoLuong, DonGiaBan, ThanhTien, GhiChuMon FROM vw_ChiTietDonHang WHERE MaDonHang = ? ORDER BY STT",
+        (ma_don,),
+    )
+    r["NhatKy"] = query_all(
+        """
+        SELECT LoaiThaoTac, GiaTriCu, GiaTriMoi, LyDo, ThoiGian
+        FROM NHATKY_DONHANG
+        WHERE MaDonHang = ?
+        ORDER BY ThoiGian ASC, MaNhatKy ASC
+        """,
+        (ma_don,),
+    )
+    r["GiaoHang"] = query_one(
+        """
+        SELECT gh.TenNguoiNhan, gh.DiaChiGiao, gh.PhiGiaoHang, gh.ThoiGianGiaoThucTe, nv.HoTen AS NhanVienGiao
+        FROM GIAOHANG gh
+        LEFT JOIN NHANVIEN nv ON nv.MaNhanVien = gh.MaNhanVienGiao
+        WHERE gh.MaDonHang = ?
+        """,
+        (ma_don,),
+    )
+    status = r.get("TrangThaiDon") or ""
+    r["StepIndex"] = ORDER_STATUS_FLOW.index(status) if status in ORDER_STATUS_FLOW else -1
+
+
 def track_orders_public(keyword: str) -> list[dict[str, Any]]:
     """Tra cứu đơn hàng công khai theo mã đơn, mã hóa đơn hoặc số điện thoại khách hàng."""
     kw = keyword.strip()
@@ -373,8 +435,10 @@ def track_orders_public(keyword: str) -> list[dict[str, Any]]:
             """
             SELECT dh.MaDonHang, dh.NgayDat, kd.TenKenh, dh.LoaiPhucVu, dh.SoBan,
                    dh.SoThuTuMangDi, dh.TrangThaiDon, hd.MaHoaDon,
+                   ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+                   ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
                    (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0) FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
-                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+                   (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan,
                    tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
             FROM DONHANG dh
             JOIN KENHDATHANG kd ON kd.MaKenh = dh.MaKenh
@@ -392,8 +456,10 @@ def track_orders_public(keyword: str) -> list[dict[str, Any]]:
             """
             SELECT dh.MaDonHang, dh.NgayDat, kd.TenKenh, dh.LoaiPhucVu, dh.SoBan,
                    dh.SoThuTuMangDi, dh.TrangThaiDon, hd.MaHoaDon,
+                   ISNULL(hd.ThueVATPhanTram, 0) AS ThueVATPhanTram,
+                   ISNULL(hd.TienThueVAT, 0) AS TienThueVAT,
                    (SELECT ISNULL(SUM(ct.SoLuong * ct.DonGiaBan), 0) FROM CT_DONHANG ct WHERE ct.MaDonHang = dh.MaDonHang) AS TamTinh,
-                   (hd.TongTienHang - hd.TienGiamGia + hd.PhiGiaoHang) AS TongThanhToan,
+                   (hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS TongThanhToan,
                    tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
             FROM KHACHHANG kh
             JOIN DONHANG dh ON dh.MaKhachHang = kh.MaKhachHang
@@ -409,11 +475,47 @@ def track_orders_public(keyword: str) -> list[dict[str, Any]]:
         )
 
     for r in rows:
-        r["ChiTiet"] = query_all(
-            "SELECT STT, TenMon, SoLuong, DonGiaBan, ThanhTien, GhiChuMon FROM vw_ChiTietDonHang WHERE MaDonHang = ? ORDER BY STT",
-            (int(r["MaDonHang"]),),
-        )
+        _hydrate_public_order_row(r)
     return rows
+
+
+def get_order_status_snapshot(ma_don_hang: int) -> dict[str, Any] | None:
+    """Trả về trạng thái hiện tại + lịch sử công đoạn của 1 đơn cho API tự động cập nhật phía khách hàng."""
+    row = query_one(
+        """
+        SELECT dh.MaDonHang, dh.TrangThaiDon, dh.LoaiPhucVu, dh.SoBan, dh.SoThuTuMangDi,
+               hd.MaHoaDon, tt.PhuongThuc, tt.TrangThai AS TrangThaiTT
+        FROM DONHANG dh
+        LEFT JOIN HOADON hd ON hd.MaDonHang = dh.MaDonHang
+        OUTER APPLY (
+            SELECT TOP 1 PhuongThuc, TrangThai FROM THANHTOAN WHERE MaHoaDon = hd.MaHoaDon ORDER BY ThoiGian DESC
+        ) tt
+        WHERE dh.MaDonHang = ?
+        """,
+        (int(ma_don_hang),),
+    )
+    if not row:
+        return None
+    status = row["TrangThaiDon"]
+    logs = query_all(
+        """
+        SELECT LoaiThaoTac, GiaTriMoi, LyDo, CONVERT(VARCHAR(16), ThoiGian, 120) AS ThoiGian
+        FROM NHATKY_DONHANG
+        WHERE MaDonHang = ?
+        ORDER BY ThoiGian ASC, MaNhatKy ASC
+        """,
+        (int(ma_don_hang),),
+    )
+    return {
+        "MaDonHang": int(row["MaDonHang"]),
+        "TrangThaiDon": status,
+        "StepIndex": ORDER_STATUS_FLOW.index(status) if status in ORDER_STATUS_FLOW else -1,
+        "IsCanceled": status == "Đã hủy",
+        "MaHoaDon": int(row["MaHoaDon"]) if row.get("MaHoaDon") else None,
+        "PhuongThuc": row.get("PhuongThuc"),
+        "TrangThaiTT": row.get("TrangThaiTT"),
+        "Logs": logs,
+    }
 
 
 def list_kitchen_queue() -> list[dict[str, Any]]:

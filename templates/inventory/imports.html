@@ -9,7 +9,11 @@
     <div class="row g-2 mb-3">
         <div class="col-md-5">
             <label class="form-label small fw-semibold">Nhà cung cấp *</label>
-            <select name="ma_ncc" class="form-select">{% for n in suppliers %}<option value="{{ n.MaNCC }}">{{ n.TenNCC }}</option>{% endfor %}</select>
+            <select name="ma_ncc" class="form-select">
+                {% for n in suppliers %}
+                <option value="{{ n.MaNCC }}" {% if prefill_ncc == n.MaNCC %}selected{% endif %}>{{ n.TenNCC }}</option>
+                {% endfor %}
+            </select>
         </div>
         <div class="col-md-3">
             <label class="form-label small fw-semibold">Ngày nhập</label>
@@ -17,7 +21,7 @@
         </div>
         <div class="col-md-4">
             <label class="form-label small fw-semibold">Ghi chú</label>
-            <input type="text" name="ghi_chu" class="form-control" placeholder="VD: Nhập đầu tuần">
+            <input type="text" name="ghi_chu" value="{{ prefill_note or '' }}" class="form-control" placeholder="VD: Nhập đầu tuần">
         </div>
     </div>
 
@@ -29,11 +33,15 @@
         <div class="row g-2 align-items-end dynamic-row p-2 rounded-3 bg-light border">
             <div class="col-md-3">
                 <label class="form-label small fw-semibold">Nguyên liệu / Sản phẩm</label>
-                <select name="ma_nl[]" class="form-select form-select-sm">{% for nl in ingredients %}<option value="{{ nl.MaNL }}">{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>{% endfor %}</select>
+                <select name="ma_nl[]" class="form-select form-select-sm">
+                    {% for nl in ingredients %}
+                    <option value="{{ nl.MaNL }}" {% if prefill_nl == nl.MaNL %}selected{% endif %}>{{ nl.TenNL }} ({{ nl.DonViTinh }})</option>
+                    {% endfor %}
+                </select>
             </div>
             <div class="col-md-1">
                 <label class="form-label small">SL *</label>
-                <input type="number" step="0.01" min="0.01" name="so_luong[]" value="10" data-default="10" class="form-control form-control-sm" required>
+                <input type="number" step="0.01" min="0.01" name="so_luong[]" value="{{ prefill_qty or '10' }}" data-default="10" class="form-control form-control-sm" required>
             </div>
             <div class="col-md-2">
                 <label class="form-label small">Đơn giá nhập *</label>

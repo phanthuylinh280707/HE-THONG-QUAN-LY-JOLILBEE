@@ -6,8 +6,8 @@ from typing import Any
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
-from config import FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
-from models import auth_model, billing_model, customer_model, menu_model, order_model
+from config import DEFAULT_VAT_RATE, FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
+from models import auth_model, billing_model, customer_model, menu_model, order_model, table_model
 from utils.auth import current_user
 from utils.db import AppDBError
 from utils.payment import (
@@ -150,11 +150,19 @@ def cart_view():
         invoice_promos = evaluate_invoice_promotions(raw_promos, total_amt)
     except AppDBError:
         invoice_promos = []
+    try:
+        tables = table_model.list_tables()
+        table_zones = table_model.group_tables_by_zone(tables)
+    except AppDBError:
+        tables, table_zones = [], []
+    initial_pricing = calculate_checkout_pricing(total_amt, vat_rate_pct=DEFAULT_VAT_RATE)
     return render_template(
         "public/cart.html",
         cart=cart,
         total_qty=total_qty,
         total_amt=total_amt,
+        initial_pricing=initial_pricing,
+        vat_rate=DEFAULT_VAT_RATE,
         service_types=SERVICE_TYPES,
         payment_methods=CHECKOUT_PAYMENT_METHODS,
         bank_info=BANK_TRANSFER_INFO,
@@ -162,6 +170,8 @@ def cart_view():
         invoice_promos=invoice_promos,
         redemption_packages=POINT_REDEMPTION_PACKAGES,
         tier_rules=TIER_REDEMPTION_TIERS,
+        tables=tables,
+        table_zones=table_zones,
     )
 
 
@@ -444,7 +454,55 @@ def create_online_order():
             ghi_chu=order_note,
             delivery_info=delivery_info,
         )
+        if loai_phuc_vu == "Ăn tại quán" and so_ban:
+            table_model.occupy_table_for_order(so_ban, ma_don, ma_nv)
         _save_cart([])
+
+        # Xuất hóa đơn VAT ngay khi đặt món (chuẩn cửa hàng thức ăn nhanh) nếu bật issue_invoice_now=1
+        issued_invoice_id: int | None = None
+        if request.form.get("issue_invoice_now") == "1":
+            try:
+                total_cart_amt = sum(int(i["SoLuong"]) * int(i["DonGia"]) for i in cart)
+                ma_km_auto: int | None = None
+                if promo_code or ma_km_raw:
+                    raw_promos = menu_model.list_invoice_promotions()
+                    evaluated = evaluate_invoice_promotions(raw_promos, total_cart_amt)
+                    sel_p, p_err = resolve_promo_by_code_or_id(evaluated, promo_code=promo_code, ma_km_raw=ma_km_raw)
+                    if not p_err and sel_p and sel_p.get("Eligible"):
+                        ma_km_auto = int(sel_p["MaKM"])
+
+                ref_auto = build_payment_reference(
+                    db_method=phuong_thuc_tt,
+                    ma_don_hang=ma_don,
+                    card_brand=card_brand,
+                    card_last4=card_last4,
+                )
+                issued_invoice_id = billing_model.create_invoice_via_sp(
+                    ma_don_hang=ma_don,
+                    ma_nhan_vien_lap=ma_nv,
+                    phuong_thuc=phuong_thuc_tt,
+                    ma_km=ma_km_auto,
+                    ma_tham_chieu=ref_auto,
+                )
+                if redeem_points > 0 and ma_kh and sdt_khach:
+                    kh_card = customer_model.find_customer_by_phone(sdt_khach)
+                    if kh_card and kh_card.get("MaThe"):
+                        card_active = kh_card.get("TrangThaiThe") == "Đang hoạt động"
+                        r_disc, r_err = validate_redemption_request(
+                            redeem_points,
+                            int(kh_card.get("DiemToiThieu") or 0),
+                            int(kh_card.get("DiemTichLuy") or 0),
+                            card_active,
+                        )
+                        if not r_err and r_disc > 0:
+                            billing_model.apply_member_point_redemption(
+                                ma_hoa_don=issued_invoice_id,
+                                ma_the=int(kh_card["MaThe"]),
+                                redeem_points=redeem_points,
+                                discount_vnd=r_disc,
+                            )
+            except AppDBError:
+                issued_invoice_id = None
 
         recent = session.get("recent_orders")
         if not isinstance(recent, dict):
@@ -457,11 +515,18 @@ def create_online_order():
             "promo_code": promo_code,
             "ma_km": ma_km_raw,
             "redeem_points": redeem_points,
+            "invoice_id": issued_invoice_id,
         }
         session["recent_orders"] = recent
         session.modified = True
 
-        flash(f"Đặt hàng thành công! Mã đơn #{ma_don} — vui lòng hoàn tất bước thanh toán ({phuong_thuc_tt}).", "success")
+        if issued_invoice_id:
+            flash(
+                f"Đặt hàng thành công! Đơn #{ma_don} đã xuất sẵn Hóa đơn VAT (8%) #{issued_invoice_id} — bạn có thể in hóa đơn và theo dõi tiến độ chế biến ngay bên dưới.",
+                "success",
+            )
+        else:
+            flash(f"Đặt hàng thành công! Mã đơn #{ma_don} — vui lòng hoàn tất bước thanh toán ({phuong_thuc_tt}) để xuất hóa đơn VAT.", "success")
         return redirect(url_for("public.order_payment", order_id=ma_don))
     except AppDBError as exc:
         flash(exc.message, "danger")
@@ -646,7 +711,40 @@ def confirm_order_payment(order_id: int):
         return redirect(url_for("public.order_payment", order_id=order_id))
 
 
-# --- Tra cứu đơn hàng công khai ---
+# --- Xem & In hóa đơn VAT công khai cho khách hàng ---
+
+
+@public_bp.route("/orders/<int:order_id>/invoice/view")
+def public_invoice_view(order_id: int):
+    """Cho phép khách hàng xem và in Hóa đơn GTGT (VAT) của đơn hàng đã đặt."""
+    try:
+        ma_hd = billing_model.get_invoice_id_by_order(order_id)
+        if not ma_hd:
+            flash(f"Đơn hàng #{order_id} chưa được xuất hóa đơn VAT.", "warning")
+            return redirect(url_for("public.track_order", q=str(order_id)))
+        inv = billing_model.get_invoice_for_print(ma_hd)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("public.track_order", q=str(order_id)))
+    if not inv:
+        flash(f"Không tìm thấy hóa đơn cho đơn #{order_id}.", "warning")
+        return redirect(url_for("public.track_order"))
+    return render_template("billing/invoice_print.html", inv=inv, is_public_view=True)
+
+
+# --- Tra cứu & Theo dõi trạng thái đơn hàng công khai ---
+
+
+@public_bp.route("/api/orders/<int:order_id>/status")
+def api_order_status(order_id: int):
+    """API đọc trạng thái hiện tại và lịch sử công đoạn của đơn hàng cho tự động cập nhật phía khách."""
+    try:
+        snap = order_model.get_order_status_snapshot(order_id)
+    except AppDBError as exc:
+        return jsonify({"error": exc.message}), 500
+    if not snap:
+        return jsonify({"error": "Không tìm thấy đơn hàng"}), 404
+    return jsonify(snap)
 
 
 @public_bp.route("/track", methods=["GET", "POST"])
@@ -655,12 +753,29 @@ def track_order():
     keyword = keyword.strip()
     orders: list[dict[str, Any]] = []
     searched = bool(keyword)
+    recent_orders_list: list[dict[str, Any]] = []
+
     if searched:
         try:
             orders = order_model.track_orders_public(keyword)
         except AppDBError as exc:
             flash(exc.message, "danger")
-    return render_template("public/track_order.html", keyword=keyword, orders=orders, searched=searched)
+    else:
+        recent = session.get("recent_orders")
+        if isinstance(recent, dict) and recent:
+            try:
+                recent_ids = [int(k) for k in recent.keys() if str(k).isdigit()]
+                recent_orders_list = order_model.list_orders_by_ids(recent_ids)
+            except AppDBError:
+                recent_orders_list = []
+
+    return render_template(
+        "public/track_order.html",
+        keyword=keyword,
+        orders=orders,
+        recent_orders_list=recent_orders_list,
+        searched=searched,
+    )
 
 
 # --- Thành viên, Sổ địa chỉ & Điểm tích lũy ---
@@ -744,7 +859,7 @@ def member_add_address():
     return redirect(url_for("public.member_portal", phone=phone))
 
 
-# --- Gửi phản hồi công khai ---
+# --- Gửi phản hồi & đánh giá sao công khai ---
 
 
 @public_bp.route("/feedback", methods=["GET", "POST"])
@@ -753,12 +868,14 @@ def feedback():
         sdt = (request.form.get("sdt") or "").strip()
         ma_don_raw = (request.form.get("ma_don_hang") or "").strip()
         kenh = request.form.get("kenh_tiep_nhan") or "Hotline"
-        loai = request.form.get("loai_phan_hoi") or "Góp ý"
+        loai = request.form.get("loai_phan_hoi") or "Đánh giá"
         noi_dung = (request.form.get("noi_dung") or "").strip()
+        so_sao_raw = (request.form.get("so_sao") or "").strip()
+        so_sao = int(so_sao_raw) if so_sao_raw.isdigit() and 1 <= int(so_sao_raw) <= 5 else None
 
         if not noi_dung:
             flash("Vui lòng nhập nội dung góp ý, đánh giá hoặc khiếu nại.", "danger")
-            return redirect(url_for("public.feedback"))
+            return redirect(url_for("public.feedback", ma_don_hang=ma_don_raw or None))
 
         try:
             ma_kh = None
@@ -767,14 +884,26 @@ def feedback():
                 if kh:
                     ma_kh = int(kh["MaKhachHang"])
             ma_don = int(ma_don_raw) if ma_don_raw.isdigit() else None
-            ma_ph = customer_model.create_feedback(ma_kh, ma_don, kenh, loai, noi_dung)
-            flash(f"Cảm ơn bạn! Phản hồi #{ma_ph} đã được ghi nhận và chuyển tới quản lý chi nhánh.", "success")
+            ma_ph = customer_model.create_feedback(ma_kh, ma_don, kenh, loai, noi_dung, so_sao=so_sao)
+            star_msg = f" ({so_sao}★)" if so_sao else ""
+            flash(f"Cảm ơn bạn! Đánh giá / Phản hồi #{ma_ph}{star_msg} đã được ghi nhận thành công.", "success")
             return redirect(url_for("public.feedback"))
         except AppDBError as exc:
             flash(exc.message, "danger")
+
+    prefill_order = (request.args.get("ma_don_hang") or "").strip()
+    try:
+        rating_summary = customer_model.get_rating_summary()
+        recent_reviews = customer_model.list_public_reviews(limit=12)
+    except AppDBError:
+        rating_summary = {"TongDanhGia": 0, "DiemTrungBinh": 0.0, "Breakdown": [(s, 0, 0) for s in (5, 4, 3, 2, 1)]}
+        recent_reviews = []
 
     return render_template(
         "public/feedback.html",
         channels=FEEDBACK_CHANNELS,
         types=FEEDBACK_TYPES,
+        prefill_order=prefill_order,
+        rating_summary=rating_summary,
+        recent_reviews=recent_reviews,
     )
