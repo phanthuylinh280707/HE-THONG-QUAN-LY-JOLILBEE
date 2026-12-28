@@ -86,3 +86,13 @@ INGREDIENT_GROUPS = [
 ]
 
 LOSS_REASONS = ["Hư hỏng", "Quá hạn", "Rơi vỡ", "Hao hụt chế biến"]
+
+REPLENISH_PRIORITIES = ["Khẩn cấp", "Bình thường"]
+REPLENISH_STATUSES = [
+    "Chờ kho xử lý",
+    "Đang chuẩn bị xuất",
+    "Chờ nhập hàng NCC",
+    "Đã xuất sang bếp",
+    "Bếp đã nhận đủ",
+    "Đã hủy",
+]

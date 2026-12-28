@@ -7,11 +7,33 @@
         <div class="text-muted small">Tính trực tiếp từ <code>vw_TonKhoNguyenLieu</code> và <code>vw_TonKhoTheoLo</code> (tự động phân loại: Đã hết hạn · Khẩn cấp ≤ 3 ngày · Sắp hết hạn · An toàn)</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('inventory.kitchen_requests') }}" class="btn btn-warning btn-sm text-dark fw-semibold">
+            <i class="bi bi-bell-fill"></i> Yêu cầu từ Bếp
+            {% if replenish_summary and replenish_summary.ChoKhoXuLy > 0 %}
+                <span class="badge bg-danger ms-1">{{ replenish_summary.ChoKhoXuLy }}</span>
+            {% endif %}
+        </a>
         <a href="{{ url_for('inventory.imports') }}" class="btn btn-jb btn-sm"><i class="bi bi-box-arrow-in-down"></i> Nhập kho</a>
         <a href="{{ url_for('inventory.exports') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-box-arrow-up"></i> Xuất kho</a>
         <a href="{{ url_for('inventory.losses') }}" class="btn btn-outline-warning btn-sm text-dark"><i class="bi bi-exclamation-triangle"></i> Hao hụt</a>
     </div>
 </div>
+
+{% if replenish_summary and replenish_summary.ChoKhoXuLy > 0 %}
+<div class="alert alert-danger border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <i class="bi bi-megaphone-fill"></i>
+        <strong>Yêu cầu bổ sung nguyên liệu từ Bếp:</strong>
+        Đang có <strong>{{ replenish_summary.ChoKhoXuLy }} phiếu chờ kho xử lý</strong>
+        {% if replenish_summary.KhanCap > 0 %}
+            (trong đó <span class="badge bg-danger">{{ replenish_summary.KhanCap }} phiếu KHẨN CẤP</span>)
+        {% endif %}.
+    </div>
+    <a href="{{ url_for('inventory.kitchen_requests') }}" class="btn btn-danger btn-sm fw-semibold">
+        <i class="bi bi-box-arrow-up-right"></i> Xem &amp; Xuất kho cho Bếp
+    </a>
+</div>
+{% endif %}
 
 {% if expired_lots or expiring_lots %}
 <div class="alert {{ 'alert-danger' if expired_lots else 'alert-warning' }} border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">

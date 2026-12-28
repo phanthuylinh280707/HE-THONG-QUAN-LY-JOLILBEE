@@ -477,6 +477,41 @@ CREATE TABLE HAOHUT (
     CONSTRAINT CK_HAOHUT_LyDo CHECK (LyDo IN (N'Hư hỏng', N'Quá hạn', N'Rơi vỡ', N'Hao hụt chế biến'))
 );
 
+CREATE TABLE YEUCAU_BOSUNG_NL (
+    MaYeuCau         INT IDENTITY(1,1) NOT NULL,
+    MaNL             INT NOT NULL,
+    MaSP             INT NULL,
+    SoLuongYeuCau    DECIMAL(12,2) NOT NULL,
+    MucDoUuTien      NVARCHAR(20) NOT NULL DEFAULT N'Khẩn cấp',
+    TrangThai        NVARCHAR(30) NOT NULL DEFAULT N'Chờ kho xử lý',
+    MaNhanVienBep    INT NOT NULL,
+    MaNhanVienKho    INT NULL,
+    MaPhieuXuat      INT NULL,
+    LyDo             NVARCHAR(255) NULL,
+    PhanHoiKho       NVARCHAR(255) NULL,
+    ThoiGianYeuCau   DATETIME NOT NULL DEFAULT GETDATE(),
+    ThoiGianXuLy     DATETIME NULL,
+    ThoiGianHoanTat  DATETIME NULL,
+    CONSTRAINT PK_YEUCAU_BOSUNG_NL PRIMARY KEY (MaYeuCau),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaNL FOREIGN KEY (MaNL) REFERENCES NGUYENLIEU(MaNL),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_MaSP FOREIGN KEY (MaSP) REFERENCES SANPHAM(MaSP),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVBep FOREIGN KEY (MaNhanVienBep) REFERENCES NHANVIEN(MaNhanVien),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_NVKho FOREIGN KEY (MaNhanVienKho) REFERENCES NHANVIEN(MaNhanVien),
+    CONSTRAINT FK_YEUCAU_BOSUNG_NL_PX FOREIGN KEY (MaPhieuXuat) REFERENCES PHIEUXUATKHO(MaPhieuXuat),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_SoLuong CHECK (SoLuongYeuCau > 0),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_UuTien CHECK (MucDoUuTien IN (N'Khẩn cấp', N'Bình thường')),
+    CONSTRAINT CK_YEUCAU_BOSUNG_NL_TrangThai CHECK (
+        TrangThai IN (
+            N'Chờ kho xử lý',
+            N'Đang chuẩn bị xuất',
+            N'Chờ nhập hàng NCC',
+            N'Đã xuất sang bếp',
+            N'Bếp đã nhận đủ',
+            N'Đã hủy'
+        )
+    )
+);
+
 GO
 
 -- 2. DỮ LIỆU MẪU 

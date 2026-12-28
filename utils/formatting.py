@@ -76,6 +76,13 @@ STATUS_BADGES: dict[str, str] = {
     "Đã xử lý": "success",
     "Đang hoạt động": "success",
     "Tạm khóa": "warning text-dark",
+    "Chờ kho xử lý": "danger",
+    "Đang chuẩn bị xuất": "info text-dark",
+    "Chờ nhập hàng NCC": "warning text-dark",
+    "Đã xuất sang bếp": "primary",
+    "Bếp đã nhận đủ": "success",
+    "Khẩn cấp": "danger",
+    "Bình thường": "secondary",
 }
 
 

@@ -733,6 +733,132 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(res.status_code, 302)
         mock_cap.assert_called_once_with(1, 50000)
 
+    # --- 12. Công thức định lượng món ăn & Chu trình Bếp <-> Kho bổ sung nguyên liệu ---
+
+    def test_fefo_lot_allocation_logic(self) -> None:
+        from models.inventory_model import allocate_fefo_lots
+
+        lots = [
+            {"MaLo": 10, "ConLai": 3.0, "HanSuDung": date(2026, 12, 30)},
+            {"MaLo": 11, "ConLai": 5.0, "HanSuDung": date(2027, 1, 15)},
+        ]
+        # Tự động chia qua 2 lô theo thứ tự hạn sử dụng sớm nhất trước (FEFO)
+        alloc = allocate_fefo_lots(lots, 6.5)
+        self.assertEqual(alloc, [(10, 3.0), (11, 3.5)])
+
+        # Yêu cầu vượt tổng tồn còn lại -> báo lỗi rõ ràng hướng dẫn chuyển chờ nhập NCC
+        with self.assertRaises(AppDBError) as ctx:
+            allocate_fefo_lots(lots, 10.0)
+        self.assertIn("Chờ nhập hàng NCC", ctx.exception.message)
+
+    @patch("models.inventory_model.count_replenishment_summary", return_value={"ChoKhoXuLy": 1, "KhanCap": 1, "ChoBepXacNhan": 0, "ChoNhapNCC": 0})
+    @patch("models.menu_model.list_categories", return_value=[{"MaLoai": 1, "TenLoai": "Gà rán"}])
+    @patch("models.inventory_model.list_recipes_grouped_by_dish")
+    def test_kitchen_recipes_grouped_page_and_rbac(self, mock_dishes, *_mocks) -> None:
+        mock_dishes.return_value = [
+            {
+                "MaSP": 1,
+                "TenSP": "Gà giòn vui vẻ",
+                "TenLoai": "Gà rán",
+                "DonViTinh": "Miếng",
+                "OutCount": 0,
+                "LowCount": 1,
+                "MaxServings": 100,
+                "DishStatus": {"code": "low", "label": "1 NL sắp hết", "badge": "warning text-dark"},
+                "Ingredients": [
+                    {
+                        "MaNL": 1,
+                        "TenNL": "Thịt gà đông lạnh",
+                        "DinhMuc": 0.15,
+                        "DinhMucNum": 0.15,
+                        "DonViNL": "kg",
+                        "TonKho": 15.0,
+                        "MaxServings": 100,
+                        "IsOutOfStock": False,
+                        "IsLowStock": True,
+                        "SuggestedQty": 5.0,
+                        "GhiChuBaoQuan": "Bảo quản -18°C",
+                        "StockStatus": {"code": "low", "label": "Sắp hết (dưới tối thiểu)", "badge": "warning text-dark"},
+                    }
+                ],
+            }
+        ]
+        # Thu ngân không có quyền xem trang công thức bếp -> 403
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.get("/kitchen/recipes").status_code, 403)
+
+        # Nhân viên bếp -> 200, hiển thị món, định mức, bộ tính N phần và nút Báo kho
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        res = self.client.get("/kitchen/recipes")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Gà giòn vui vẻ", html)
+        self.assertIn("Thịt gà đông lạnh", html)
+        self.assertIn("portionMultiplier", html)
+        self.assertIn("Báo kho", html)
+
+    @patch("models.inventory_model.kitchen_confirm_replenishment_received")
+    @patch("models.inventory_model.create_replenishment_request", return_value=42)
+    def test_kitchen_replenishment_request_and_confirm_flow(self, mock_create, mock_confirm) -> None:
+        # Nhân viên kho không được tạo phiếu từ tuyến của Bếp -> 403
+        self._login_as(8, "Bùi Thị Thu", ROLE_WAREHOUSE)
+        self.assertEqual(
+            self.client.post("/kitchen/requests", data={"ma_nl": "1", "so_luong": "5", "muc_do_uu_tien": "Khẩn cấp"}).status_code,
+            403,
+        )
+
+        # Bếp gửi phiếu báo hết nguyên liệu sang Kho
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        res = self.client.post(
+            "/kitchen/requests",
+            data={"ma_nl": "1", "ma_sp": "1", "so_luong": "5", "muc_do_uu_tien": "Khẩn cấp", "ly_do": "Hết gà tại bếp"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_create.assert_called_once_with(
+            ma_nl=1,
+            so_luong=5.0,
+            muc_do_uu_tien="Khẩn cấp",
+            ma_nv_bep=6,
+            ly_do="Hết gà tại bếp",
+            ma_sp=1,
+        )
+
+        # Bếp xác nhận đã nhận đủ nguyên liệu sau khi kho xuất
+        res_confirm = self.client.post("/kitchen/requests/42/confirm")
+        self.assertEqual(res_confirm.status_code, 302)
+        mock_confirm.assert_called_once_with(42, 6)
+
+    @patch("models.inventory_model.warehouse_fulfill_replenishment_fefo", return_value=88)
+    @patch("models.inventory_model.warehouse_update_replenishment_status")
+    def test_warehouse_replenishment_fulfill_and_rbac(self, mock_status, mock_fulfill) -> None:
+        # Nhân viên bếp không được tự xuất kho trên tuyến của Kho -> 403
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        self.assertEqual(self.client.get("/inventory/requests").status_code, 403)
+        self.assertEqual(self.client.post("/inventory/requests/42/fulfill").status_code, 403)
+
+        # Nhân viên kho xuất bổ sung FEFO -> tạo PHIEUXUATKHO #88
+        self._login_as(8, "Bùi Thị Thu", ROLE_WAREHOUSE)
+        res = self.client.post(
+            "/inventory/requests/42/fulfill",
+            data={"so_luong_thuc_xuat": "5", "phan_hoi_kho": "Đã xuất lô FEFO"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_fulfill.assert_called_once_with(
+            42,
+            8,
+            phan_hoi_kho="Đã xuất lô FEFO",
+            custom_ma_lo=None,
+            so_luong_thuc_xuat=5.0,
+        )
+
+        # Nhân viên kho báo kho cũng hết -> chuyển Chờ nhập hàng NCC
+        res2 = self.client.post(
+            "/inventory/requests/42/status",
+            data={"trang_thai": "Chờ nhập hàng NCC", "phan_hoi_kho": "Đang đặt NCC Việt Phát"},
+        )
+        self.assertEqual(res2.status_code, 302)
+        mock_status.assert_called_once_with(42, "Chờ nhập hàng NCC", 8, phan_hoi_kho="Đang đặt NCC Việt Phát")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Báo hết &amp; Yêu cầu Kho bổ sung — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-megaphone text-danger"></i> Báo hết &amp; Yêu cầu Kho bổ sung nguyên liệu</h2>
+        <div class="text-muted small">Chu trình khép kín Bếp → Kho → (Nhập NCC / Quản lý duyệt nếu hết tồn) → Xuất kho FEFO → Bếp xác nhận nhận đủ.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('order.kitchen_recipes') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-text"></i> Công thức định lượng</a>
+        <a href="{{ url_for('order.kitchen') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-fire"></i> Hàng đợi Bếp</a>
+    </div>
+</div>
+
+<!-- Thống kê nhanh chu trình -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Đang chờ Kho xử lý</div>
+            <div class="fs-3 fw-bold text-danger">{{ summary.ChoKhoXuLy }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Phiếu KHẨN CẤP chưa xử lý</div>
+            <div class="fs-3 fw-bold text-danger">{{ summary.KhanCap }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <div class="small text-muted">Kho đang chờ nhập NCC</div>
+            <div class="fs-3 fw-bold text-warning">{{ summary.ChoNhapNCC }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-primary">
+            <div class="small text-muted">Kho đã xuất — Chờ Bếp xác nhận</div>
+            <div class="fs-3 fw-bold text-primary">{{ summary.ChoBepXacNhan }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Form Bếp gửi yêu cầu bổ sung sang Kho -->
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <h5 class="fw-bold text-danger mb-3"><i class="bi bi-send-plus"></i> Bước 1: Tạo phiếu báo hết / yêu cầu Kho bổ sung</h5>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Nguyên liệu cần bổ sung *</label>
+            <select name="ma_nl" class="form-select" required>
+                <option value="">-- Chọn nguyên liệu --</option>
+                {% for nl in ingredients %}
+                <option value="{{ nl.MaNL }}" {% if prefill_nl == nl.MaNL %}selected{% endif %}>
+                    {{ nl.TenNL }} ({{ nl.DonViTinh }}) — Tồn kho: {{ nl.TonKho|num }} {{ nl.DonViTinh }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Số lượng cần *</label>
+            <input type="number" step="0.01" min="0.01" name="so_luong" value="{{ prefill_qty or '5' }}" class="form-control" required>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold">Mức độ ưu tiên *</label>
+            <select name="muc_do_uu_tien" class="form-select">
+                {% for p in priorities %}
+                <option value="{{ p }}">{{ p }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Món đang chế biến bị ảnh hưởng (tùy chọn)</label>
+            <select name="ma_sp" class="form-select">
+                <option value="">-- Chung cho nhiều món --</option>
+                {% for sp in products %}
+                <option value="{{ sp.MaSP }}" {% if prefill_sp == sp.MaSP %}selected{% endif %}>{{ sp.TenSP }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-9">
+            <label class="form-label small fw-semibold">Ghi chú / Lý do gửi Kho</label>
+            <input type="text" name="ly_do" value="{{ prefill_note or '' }}" class="form-control" placeholder="VD: Quầy bếp vừa hết thịt gà, cần xuất gấp cho các đơn cao điểm trưa">
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button type="submit" class="btn btn-jb w-100 fw-semibold"><i class="bi bi-send"></i> Gửi yêu cầu sang Kho</button>
+        </div>
+    </div>
+</form>
+
+<!-- Bộ lọc trạng thái -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a href="{{ url_for('order.kitchen_requests') }}" class="btn btn-sm {{ 'btn-jb' if not selected_status else 'btn-outline-secondary' }}">Tất cả</a>
+    {% for st in statuses %}
+    <a href="{{ url_for('order.kitchen_requests', status=st) }}" class="btn btn-sm {{ 'btn-jb' if selected_status == st else 'btn-outline-secondary' }}">{{ st }}</a>
+    {% endfor %}
+</div>
+
+<!-- Danh sách phiếu yêu cầu bổ sung -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã YC</th>
+                    <th>Nguyên liệu &amp; Món liên quan</th>
+                    <th class="text-end">SL yêu cầu / Tồn kho</th>
+                    <th>Ưu tiên &amp; Trạng thái</th>
+                    <th>Phản hồi từ Kho &amp; Phiếu xuất</th>
+                    <th class="text-end">Thao tác Bếp</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in requests_list %}
+                <tr class="{{ 'table-primary' if r.TrangThai == 'Đã xuất sang bếp' else ('table-warning' if r.TrangThai == 'Chờ nhập hàng NCC' else '') }}">
+                    <td>
+                        <div class="fw-bold text-danger">#{{ r.MaYeuCau }}</div>
+                        <div class="text-muted">{{ r.ThoiGianYeuCau|dt }}</div>
+                        <div class="text-muted">Bếp: {{ r.NhanVienBep }}</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ r.TenNL }}</div>
+                        {% if r.TenSP %}<div class="text-primary">Món: {{ r.TenSP }}</div>{% endif %}
+                        {% if r.LyDo %}<div class="text-muted">{{ r.LyDo }}</div>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <div class="fw-bold text-danger">{{ r.SoLuongYeuCau|num }} {{ r.DonViTinh }}</div>
+                        <div class="text-muted">Tồn kho: {{ r.TonKhoHienTai|num }} {{ r.DonViTinh }}</div>
+                    </td>
+                    <td>
+                        <span class="badge bg-{{ r.MucDoUuTien|badge }} mb-1">{{ r.MucDoUuTien }}</span><br>
+                        <span class="badge bg-{{ r.TrangThai|badge }}">{{ r.TrangThai }}</span>
+                    </td>
+                    <td>
+                        {% if r.NhanVienKho %}<div class="fw-semibold">NV kho: {{ r.NhanVienKho }}</div>{% endif %}
+                        {% if r.MaPhieuXuat %}
+                            <div class="text-primary fw-semibold">Phiếu xuất #{{ r.MaPhieuXuat }} ({{ r.TrangThaiPhieuXuat }})</div>
+                        {% endif %}
+                        {% if r.PhanHoiKho %}<div class="text-muted">{{ r.PhanHoiKho }}</div>{% endif %}
+                        {% if r.ThoiGianHoanTat %}<div class="text-success small">Hoàn tất: {{ r.ThoiGianHoanTat|dt }}</div>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if r.TrangThai == 'Đã xuất sang bếp' %}
+                        <form method="post" action="{{ url_for('order.kitchen_confirm_request', req_id=r.MaYeuCau) }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                <i class="bi bi-check2-circle"></i> Xác nhận đã nhận đủ
+                            </button>
+                        </form>
+                        {% elif r.TrangThai in ['Chờ kho xử lý', 'Đang chuẩn bị xuất', 'Chờ nhập hàng NCC'] %}
+                        <form method="post" action="{{ url_for('order.kitchen_cancel_request', req_id=r.MaYeuCau) }}" onsubmit="return confirm('Hủy phiếu yêu cầu #{{ r.MaYeuCau }}?')">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Hủy phiếu</button>
+                        </form>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        Chưa có phiếu yêu cầu bổ sung nguyên liệu nào. Khi thiếu nguyên liệu chế biến, Nhân viên bếp hãy lập phiếu ở khung trên!
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

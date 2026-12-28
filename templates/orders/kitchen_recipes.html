@@ -1,27 +1,202 @@
 {% extends "base.html" %}
-{% block title %}Công thức chế biến — {{ STORE_NAME }}{% endblock %}
+{% block title %}Công thức định lượng món ăn — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="fw-bold mb-0"><i class="bi bi-journal-text text-danger"></i> Công thức định mức chế biến (CONGTHUC)</h2>
-    <a href="{{ url_for('order.kitchen') }}" class="btn btn-outline-secondary btn-sm">Quay lại hàng đợi Bếp</a>
-</div>
-<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-    <div class="table-responsive">
-        <table class="table table-hover mb-0">
-            <thead class="table-light"><tr><th>Sản phẩm</th><th>ĐVT bán</th><th>Nguyên liệu</th><th class="text-end">Định mức / 1 phần</th></tr></thead>
-            <tbody>
-                {% for r in recipes %}
-                <tr>
-                    <td class="fw-semibold">{{ r.TenSP }}</td>
-                    <td>{{ r.DonViSP }}</td>
-                    <td>{{ r.TenNL }}</td>
-                    <td class="text-end fw-bold text-danger">{{ r.DinhMuc|num }} {{ r.DonViNL }}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="4" class="text-center text-muted py-4">Chưa có dữ liệu công thức chế biến.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-journal-text text-danger"></i> Công thức định lượng cụ thể từng món ăn</h2>
+        <div class="text-muted small">
+            Đọc trực tiếp từ <code>CONGTHUC</code> kết hợp tồn khả dụng <code>vw_TonKhoNguyenLieu</code> · Hỗ trợ quy đổi nhanh theo số phần và báo Kho bổ sung ngay khi thiếu.
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('order.kitchen_requests') }}" class="btn btn-warning btn-sm text-dark fw-semibold">
+            <i class="bi bi-megaphone"></i> Báo hết / Yêu cầu kho bổ sung
+            {% if replenish_summary and replenish_summary.ChoBepXacNhan > 0 %}
+                <span class="badge bg-danger ms-1">{{ replenish_summary.ChoBepXacNhan }} chờ nhận</span>
+            {% endif %}
+        </a>
+        <a href="{{ url_for('order.kitchen') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-fire"></i> Hàng đợi Bếp</a>
     </div>
 </div>
+
+<!-- Chu trình phối hợp 4 bước giữa Bếp và Kho -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-light">
+    <div class="fw-bold small text-danger mb-2"><i class="bi bi-arrow-repeat"></i> Chu trình vận hành Bếp ↔ Kho khi thiếu / hết nguyên liệu</div>
+    <div class="row g-2 small">
+        <div class="col-md-3">
+            <div class="bg-white rounded-3 p-2 h-100 border">
+                <span class="badge bg-danger mb-1">Bước 1 · Bếp</span>
+                <div class="fw-semibold">Tra định lượng &amp; Báo hết</div>
+                <div class="text-muted">Bấm <strong>Báo kho bổ sung</strong> ngay tại dòng nguyên liệu thiếu → gửi phiếu trạng thái <em>Chờ kho xử lý</em>.</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="bg-white rounded-3 p-2 h-100 border">
+                <span class="badge bg-info text-dark mb-1">Bước 2 · Nhân viên kho</span>
+                <div class="fw-semibold">Kiểm tra tồn &amp; Xuất FEFO</div>
+                <div class="text-muted">Nếu kho còn: xuất tự động lô sắp hết hạn trước (tạo <code>PHIEUXUATKHO</code>). Nếu kho cũng hết: báo <em>Chờ nhập hàng NCC</em>.</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="bg-white rounded-3 p-2 h-100 border">
+                <span class="badge bg-warning text-dark mb-1">Bước 3 · Quản lý (nếu nhập mới)</span>
+                <div class="fw-semibold">Duyệt phiếu nhập NCC</div>
+                <div class="text-muted">Quản lý duyệt <code>PHIEUNHAPKHO</code> để cộng tồn lô mới → Kho xuất ngay sang bếp.</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="bg-white rounded-3 p-2 h-100 border">
+                <span class="badge bg-success mb-1">Bước 4 · Bếp xác nhận</span>
+                <div class="fw-semibold">Nhận đủ &amp; Chốt phiếu</div>
+                <div class="text-muted">Bếp kiểm tra hàng nhận được → bấm <strong>Đã nhận đủ</strong> → tự động xác nhận phiếu xuất kho.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bộ lọc món ăn & Bộ quy đổi nhanh định lượng cho N phần -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Nhóm món</label>
+            <select name="category" class="form-select form-select-sm">
+                <option value="">Tất cả nhóm món</option>
+                {% for c in categories %}
+                <option value="{{ c.MaLoai }}" {% if selected_category == c.MaLoai %}selected{% endif %}>{{ c.TenLoai }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Tìm tên món</label>
+            <input type="text" name="q" value="{{ search }}" class="form-control form-control-sm" placeholder="VD: Gà giòn, Mì Ý, Khoai...">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold">Quy đổi định lượng cho số phần</label>
+            <div class="input-group input-group-sm">
+                <input type="number" id="portionMultiplier" min="1" max="500" value="1" class="form-control fw-bold text-danger">
+                <button type="button" class="btn btn-outline-secondary portion-preset" data-portions="1">1</button>
+                <button type="button" class="btn btn-outline-secondary portion-preset" data-portions="5">5</button>
+                <button type="button" class="btn btn-outline-secondary portion-preset" data-portions="10">10</button>
+                <button type="button" class="btn btn-outline-secondary portion-preset" data-portions="20">20</button>
+            </div>
+        </div>
+        <div class="col-md-3 d-flex flex-wrap align-items-center justify-content-end gap-2">
+            <div class="form-check me-auto">
+                <input class="form-check-input" type="checkbox" name="shortage" value="1" id="onlyShortage" {% if only_shortage %}checked{% endif %}>
+                <label class="form-check-label small" for="onlyShortage">Chỉ món thiếu/sắp hết</label>
+            </div>
+            <button type="submit" class="btn btn-jb btn-sm"><i class="bi bi-funnel"></i> Lọc</button>
+            <a href="{{ url_for('order.kitchen_recipes') }}" class="btn btn-outline-secondary btn-sm">Tất cả</a>
+        </div>
+    </form>
+</div>
+
+<!-- Danh sách công thức định lượng chi tiết theo từng món -->
+<div class="row g-3">
+    {% for d in dishes %}
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden {{ 'border border-danger' if d.OutCount > 0 else '' }}">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                <div>
+                    <span class="badge bg-light text-dark border me-1">{{ d.TenLoai }}</span>
+                    <span class="fw-bold fs-6">{{ d.TenSP }}</span>
+                    <span class="text-muted small">({{ d.DonViTinh }})</span>
+                </div>
+                <span class="badge bg-{{ d.DishStatus.badge }}">{{ d.DishStatus.label }}</span>
+            </div>
+            <div class="card-body p-0">
+                {% if d.Ingredients %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nguyên liệu</th>
+                                <th class="text-end">Định mức / 1</th>
+                                <th class="text-end text-danger">Cần (<span class="portion-label">1</span> phần)</th>
+                                <th class="text-end">Tồn kho</th>
+                                <th class="text-end">Báo kho</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ing in d.Ingredients %}
+                            <tr class="{{ 'table-danger' if ing.IsOutOfStock else ('table-warning' if ing.IsLowStock else '') }}">
+                                <td>
+                                    <div class="fw-semibold">{{ ing.TenNL }}</div>
+                                    <div class="text-muted" style="font-size: 0.78rem;">
+                                        <span class="badge bg-{{ ing.StockStatus.badge }}">{{ ing.StockStatus.label }}</span>
+                                        {% if ing.GhiChuBaoQuan %}· {{ ing.GhiChuBaoQuan }}{% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-end fw-semibold">{{ ing.DinhMuc|num }} {{ ing.DonViNL }}</td>
+                                <td class="text-end fw-bold text-danger">
+                                    <span class="scaled-qty" data-base="{{ ing.DinhMucNum }}">{{ ing.DinhMuc|num }}</span> {{ ing.DonViNL }}
+                                </td>
+                                <td class="text-end">
+                                    <div class="fw-semibold {{ 'text-danger' if ing.IsOutOfStock else '' }}">{{ ing.TonKho|num }} {{ ing.DonViNL }}</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">Đủ ~{{ ing.MaxServings }} phần</div>
+                                </td>
+                                <td class="text-end">
+                                    <a href="{{ url_for('order.kitchen_requests', ma_nl=ing.MaNL, ma_sp=d.MaSP, qty=ing.SuggestedQty, note='Cần bổ sung cho món ' ~ d.TenSP) }}"
+                                       class="btn btn-sm {{ 'btn-danger' if ing.IsOutOfStock else ('btn-warning text-dark' if ing.IsLowStock else 'btn-outline-secondary') }}"
+                                       title="Gửi phiếu yêu cầu Kho bổ sung nguyên liệu này">
+                                        <i class="bi bi-megaphone"></i> Báo kho
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-3 text-muted small text-center">
+                    Món này chưa khai báo định mức nguyên liệu trong bảng <code>CONGTHUC</code>.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12">
+        <div class="alert alert-info text-center py-4 rounded-4">
+            Không tìm thấy món ăn phù hợp với bộ lọc hiện tại.
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const input = document.getElementById('portionMultiplier');
+    if (!input) return;
+
+    function formatVN(val) {
+        const rounded = Math.round(val * 1000) / 1000;
+        if (Number.isInteger(rounded)) {
+            return rounded.toLocaleString('vi-VN');
+        }
+        return rounded.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    }
+
+    function recalc() {
+        let n = parseInt(input.value, 10);
+        if (isNaN(n) || n < 1) n = 1;
+        if (n > 500) n = 500;
+        document.querySelectorAll('.portion-label').forEach(el => { el.textContent = String(n); });
+        document.querySelectorAll('.scaled-qty').forEach(el => {
+            const base = parseFloat(el.getAttribute('data-base') || '0');
+            el.textContent = formatVN(base * n);
+        });
+    }
+
+    input.addEventListener('input', recalc);
+    document.querySelectorAll('.portion-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+            input.value = btn.getAttribute('data-portions') || '1';
+            recalc();
+        });
+    });
+})();
+</script>
 {% endblock %}

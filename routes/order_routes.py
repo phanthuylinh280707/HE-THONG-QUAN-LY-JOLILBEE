@@ -7,6 +7,8 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from config import (
     ORDER_STATUS_ALL,
     PAYMENT_METHODS,
+    REPLENISH_PRIORITIES,
+    REPLENISH_STATUSES,
     ROLE_CASHIER,
     ROLE_DELIVERY,
     ROLE_KITCHEN,
@@ -272,10 +274,12 @@ def adjust_order(order_id: int):
 def kitchen():
     try:
         queue = order_model.list_kitchen_queue()
+        replenish_summary = inventory_model.count_replenishment_summary()
     except AppDBError as exc:
         flash(exc.message, "danger")
         queue = []
-    return render_template("orders/kitchen.html", queue=queue)
+        replenish_summary = {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
+    return render_template("orders/kitchen.html", queue=queue, replenish_summary=replenish_summary)
 
 
 @order_bp.route("/kitchen/<int:order_id>/status", methods=["POST"])
@@ -297,12 +301,125 @@ def kitchen_update_status(order_id: int):
 @order_bp.route("/kitchen/recipes")
 @role_required(ROLE_KITCHEN, ROLE_MANAGER)
 def kitchen_recipes():
+    category_raw = (request.args.get("category") or "").strip()
+    category_id = int(category_raw) if category_raw.isdigit() else None
+    search = (request.args.get("q") or "").strip()
+    only_shortage = request.args.get("shortage") == "1"
+
     try:
-        recipes = inventory_model.list_recipes()
+        dishes = inventory_model.list_recipes_grouped_by_dish(
+            category_id=category_id,
+            search=search or None,
+            only_shortage=only_shortage,
+        )
+        categories = menu_model.list_categories()
+        replenish_summary = inventory_model.count_replenishment_summary()
     except AppDBError as exc:
         flash(exc.message, "danger")
-        recipes = []
-    return render_template("orders/kitchen_recipes.html", recipes=recipes)
+        dishes, categories = [], []
+        replenish_summary = {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
+
+    return render_template(
+        "orders/kitchen_recipes.html",
+        dishes=dishes,
+        categories=categories,
+        selected_category=category_id,
+        search=search,
+        only_shortage=only_shortage,
+        replenish_summary=replenish_summary,
+    )
+
+
+@order_bp.route("/kitchen/requests", methods=["GET", "POST"])
+@role_required(ROLE_KITCHEN, ROLE_MANAGER)
+def kitchen_requests():
+    """Chu trình Bếp báo thiếu/hết nguyên liệu sang bộ phận Kho và xác nhận đã nhận đủ."""
+    user = current_user()
+    if request.method == "POST":
+        ma_nl_raw = (request.form.get("ma_nl") or "").strip()
+        ma_sp_raw = (request.form.get("ma_sp") or "").strip()
+        sl_raw = (request.form.get("so_luong") or "").strip()
+        uu_tien = (request.form.get("muc_do_uu_tien") or "Khẩn cấp").strip()
+        ly_do = (request.form.get("ly_do") or "").strip()
+
+        try:
+            sl = float(sl_raw)
+            if not ma_nl_raw.isdigit() or sl <= 0:
+                flash("Vui lòng chọn nguyên liệu và nhập số lượng cần bổ sung lớn hơn 0.", "danger")
+            else:
+                req_id = inventory_model.create_replenishment_request(
+                    ma_nl=int(ma_nl_raw),
+                    so_luong=sl,
+                    muc_do_uu_tien=uu_tien,
+                    ma_nv_bep=int(user["MaNhanVien"]),
+                    ly_do=ly_do,
+                    ma_sp=int(ma_sp_raw) if ma_sp_raw.isdigit() else None,
+                )
+                flash(
+                    f"Đã gửi phiếu yêu cầu bổ sung #{req_id} ({uu_tien}) sang bộ phận Kho. "
+                    "Nhân viên kho sẽ kiểm tra tồn và xuất theo lô FEFO.",
+                    "success",
+                )
+                return redirect(url_for("order.kitchen_requests"))
+        except ValueError:
+            flash("Số lượng yêu cầu phải là số dương hợp lệ.", "danger")
+        except AppDBError as exc:
+            flash(exc.message, "danger")
+
+    selected_status = (request.args.get("status") or "").strip()
+    prefill_nl = (request.args.get("ma_nl") or "").strip()
+    prefill_sp = (request.args.get("ma_sp") or "").strip()
+    prefill_qty = (request.args.get("qty") or "").strip()
+    prefill_note = (request.args.get("note") or "").strip()
+
+    try:
+        requests_list = inventory_model.list_replenishment_requests(status=selected_status or None)
+        ingredients = inventory_model.list_stock_by_ingredient()
+        products = menu_model.list_products(only_active=True)
+        summary = inventory_model.count_replenishment_summary()
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        requests_list, ingredients, products = [], [], []
+        summary = {"ChoKhoXuLy": 0, "KhanCap": 0, "ChoBepXacNhan": 0, "ChoNhapNCC": 0}
+
+    return render_template(
+        "orders/kitchen_requests.html",
+        requests_list=requests_list,
+        ingredients=ingredients,
+        products=products,
+        priorities=REPLENISH_PRIORITIES,
+        statuses=REPLENISH_STATUSES,
+        selected_status=selected_status,
+        summary=summary,
+        prefill_nl=int(prefill_nl) if prefill_nl.isdigit() else None,
+        prefill_sp=int(prefill_sp) if prefill_sp.isdigit() else None,
+        prefill_qty=prefill_qty,
+        prefill_note=prefill_note,
+    )
+
+
+@order_bp.route("/kitchen/requests/<int:req_id>/confirm", methods=["POST"])
+@role_required(ROLE_KITCHEN, ROLE_MANAGER)
+def kitchen_confirm_request(req_id: int):
+    user = current_user()
+    try:
+        inventory_model.kitchen_confirm_replenishment_received(req_id, int(user["MaNhanVien"]))
+        flash(f"Đã xác nhận Bếp nhận đủ nguyên liệu cho phiếu #{req_id} và chốt phiếu xuất kho!", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("order.kitchen_requests"))
+
+
+@order_bp.route("/kitchen/requests/<int:req_id>/cancel", methods=["POST"])
+@role_required(ROLE_KITCHEN, ROLE_MANAGER)
+def kitchen_cancel_request(req_id: int):
+    ly_do = (request.form.get("ly_do_huy") or "").strip()
+    try:
+        inventory_model.cancel_replenishment_request(req_id, ly_do_huy=ly_do)
+        flash(f"Đã hủy phiếu yêu cầu bổ sung #{req_id}.", "info")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("order.kitchen_requests"))
 
 
 # --- Điều phối & Giao hàng tận nơi ---
