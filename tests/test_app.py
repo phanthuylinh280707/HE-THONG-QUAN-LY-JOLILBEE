@@ -23,7 +23,7 @@ if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 
 from app import create_app
-from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE_WAREHOUSE
+from config import ROLE_CASHIER, ROLE_KITCHEN, ROLE_MANAGER, ROLE_SECURITY, ROLE_SERVER, ROLE_WAREHOUSE
 from utils.auth import hash_password, verify_password
 from utils.db import AppDBError, translate_sql_error
 from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
@@ -147,6 +147,8 @@ class JollibeeWebTests(unittest.TestCase):
 
     # --- 5. Giao diện công khai & Giỏ hàng ---
 
+    @patch("models.customer_model.list_public_reviews", return_value=[])
+    @patch("models.customer_model.get_rating_summary", return_value={"TongDanhGia": 0, "DiemTrungBinh": 0.0, "Breakdown": [(5, 0, 0)]})
     @patch("models.menu_model.list_promotions", return_value=[])
     @patch("models.menu_model.list_combos", return_value=[])
     @patch("models.menu_model.list_products", return_value=[])
@@ -604,7 +606,9 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(pricing["GiamKhuyenMai"], 30000)
         self.assertEqual(pricing["GiamHangThanhVien"], 8500)
         self.assertEqual(pricing["GiamDoiDiem"], 50000)
-        self.assertEqual(pricing["TongThanhToan"], 126500)
+        self.assertEqual(pricing["TienTruocThue"], 111500)
+        self.assertEqual(pricing["TienThueVAT"], 8920)
+        self.assertEqual(pricing["TongThanhToan"], 135420)
 
     @patch(
         "models.menu_model.list_invoice_promotions",
@@ -643,7 +647,8 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(data["pricing"]["GiamKhuyenMai"], 30000)
         self.assertEqual(data["pricing"]["GiamHangThanhVien"], 8500)
         self.assertEqual(data["pricing"]["GiamDoiDiem"], 50000)
-        self.assertEqual(data["pricing"]["TongThanhToan"], 111500)
+        self.assertEqual(data["pricing"]["TienThueVAT"], 8920)
+        self.assertEqual(data["pricing"]["TongThanhToan"], 120420)
 
     @patch("models.billing_model.apply_member_point_redemption", return_value=50000)
     @patch("models.billing_model.create_invoice_via_sp", return_value=120)
@@ -858,6 +863,153 @@ class JollibeeWebTests(unittest.TestCase):
         )
         self.assertEqual(res2.status_code, 302)
         mock_status.assert_called_once_with(42, "Chờ nhập hàng NCC", 8, phan_hoi_kho="Đang đặt NCC Việt Phát")
+
+    # --- 13. Hóa đơn VAT xuất ngay khi đặt, Theo dõi tiến độ đơn, Đánh giá sao & Sơ đồ bàn ---
+
+    @patch("models.billing_model.get_invoice_for_print")
+    @patch("models.billing_model.get_invoice_id_by_order", return_value=201)
+    @patch("models.billing_model.create_invoice_via_sp", return_value=201)
+    @patch("models.auth_model.get_default_online_cashier_id", return_value=2)
+    @patch("models.order_model.create_order_via_sp", return_value=88)
+    @patch("models.order_model.get_channel_id_by_name", return_value=2)
+    @patch("models.order_model.next_takeaway_number", return_value=115)
+    def test_instant_vat_invoice_on_online_order_and_public_view(
+        self, _m_tk, _m_ch, _m_order, _m_nv, mock_inv, _m_get_id, mock_print
+    ) -> None:
+        mock_print.return_value = {
+            "MaHoaDon": 201,
+            "MaDonHang": 88,
+            "NgayLap": datetime(2026, 12, 28, 20, 30),
+            "TongTienHang": 100000,
+            "TienGiamGia": 0,
+            "TienTruocThue": 100000,
+            "ThueVATPhanTram": 8,
+            "TienThueVAT": 8000,
+            "PhiGiaoHang": 0,
+            "TongThanhToan": 108000,
+            "NhanVienLap": "Trần Thị Mai",
+            "TenKM": None,
+            "LoaiPhucVu": "Mang đi",
+            "SoBan": None,
+            "SoThuTuMangDi": 115,
+            "GhiChu": None,
+            "TenKenh": "Website",
+            "TenKhachHang": None,
+            "SDTKhach": None,
+            "TenHang": None,
+            "DiemTichLuy": 0,
+            "ChiTiet": [{"STT": 1, "TenMon": "Gà giòn", "SoLuong": 2, "DonGiaBan": 50000, "ThanhTien": 100000, "GhiChuMon": None}],
+            "GiaoHang": None,
+            "ThanhToan": [{"PhuongThuc": "Tiền mặt", "SoTien": 108000, "TrangThai": "Thành công", "MaThamChieu": None}],
+            "DiemCong": None,
+        }
+        with self.client.session_transaction() as sess:
+            sess["cart"] = [{"Key": "sp:1:", "Kind": "product", "MaSP": 1, "MaCombo": None, "TenMon": "Gà giòn", "DonGia": 50000, "SoLuong": 2, "GhiChuMon": ""}]
+
+        res = self.client.post(
+            "/orders",
+            data={"loai_phuc_vu": "Mang đi", "phuong_thuc_tt": "Tiền mặt", "issue_invoice_now": "1"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_inv.assert_called_once()
+
+        inv_page = self.client.get("/orders/88/invoice/view")
+        self.assertEqual(inv_page.status_code, 200)
+        html = inv_page.get_data(as_text=True)
+        self.assertIn("HÓA ĐƠN GIÁ TRỊ GIA TĂNG (VAT) #201", html)
+        self.assertIn("8.000 đ", html)
+        self.assertIn("108.000 đ", html)
+
+    @patch("models.order_model.get_order_status_snapshot")
+    @patch("models.order_model.track_orders_public")
+    def test_online_order_live_status_tracker_and_api(self, mock_track, mock_snap) -> None:
+        mock_track.return_value = [
+            {
+                "MaDonHang": 88,
+                "NgayDat": datetime(2026, 12, 28, 20, 30),
+                "TenKenh": "Website",
+                "LoaiPhucVu": "Mang đi",
+                "SoBan": None,
+                "SoThuTuMangDi": 115,
+                "TrangThaiDon": "Đang chế biến",
+                "StepIndex": 2,
+                "MaHoaDon": 201,
+                "ThueVATPhanTram": 8,
+                "TienThueVAT": 8000,
+                "TamTinh": 100000,
+                "TongThanhToan": 108000,
+                "PhuongThuc": "Tiền mặt",
+                "TrangThaiTT": "Thành công",
+                "ChiTiet": [{"STT": 1, "TenMon": "Gà giòn", "SoLuong": 2, "DonGiaBan": 50000, "ThanhTien": 100000, "GhiChuMon": None}],
+                "NhatKy": [],
+                "GiaoHang": None,
+            }
+        ]
+        mock_snap.return_value = {
+            "MaDonHang": 88,
+            "TrangThaiDon": "Đang chế biến",
+            "StepIndex": 2,
+            "IsCanceled": False,
+            "MaHoaDon": 201,
+            "PhuongThuc": "Tiền mặt",
+            "TrangThaiTT": "Thành công",
+            "Logs": [],
+        }
+
+        page = self.client.get("/track?q=88")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("Tiến độ xử lý đơn hàng (6 công đoạn)", html)
+        self.assertIn("Hóa đơn VAT #201", html)
+
+        api_res = self.client.get("/api/orders/88/status")
+        self.assertEqual(api_res.status_code, 200)
+        self.assertEqual(api_res.get_json()["StepIndex"], 2)
+
+    @patch("models.customer_model.create_feedback", return_value=33)
+    @patch("models.customer_model.list_public_reviews", return_value=[])
+    @patch("models.customer_model.get_rating_summary", return_value={"TongDanhGia": 5, "DiemTrungBinh": 4.8, "Breakdown": [(5, 4, 80), (4, 1, 20), (3, 0, 0), (2, 0, 0), (1, 0, 0)]})
+    def test_star_rating_feedback_page_and_submit(self, _m_sum, _m_rev, mock_create) -> None:
+        page = self.client.get("/feedback?ma_don_hang=88")
+        self.assertEqual(page.status_code, 200)
+        html = page.get_data(as_text=True)
+        self.assertIn("starPicker", html)
+        self.assertIn("4.8", html)
+
+        res = self.client.post(
+            "/feedback",
+            data={"loai_phan_hoi": "Đánh giá", "kenh_tiep_nhan": "Hotline", "ma_don_hang": "88", "so_sao": "5", "noi_dung": "Gà rất giòn và nóng!"},
+        )
+        self.assertEqual(res.status_code, 302)
+        mock_create.assert_called_once_with(None, 88, "Hotline", "Đánh giá", "Gà rất giòn và nóng!", so_sao=5)
+
+    @patch("models.table_model.update_table_status")
+    @patch("models.table_model.list_tables")
+    def test_table_map_cinema_workflow_and_rbac(self, mock_tables, mock_update) -> None:
+        mock_tables.return_value = [
+            {"SoBan": 1, "TenBan": "Bàn 01", "KhuVuc": "Tầng 1 — Khu gần quầy", "SoChoNgoi": 2, "TrangThai": "Trống", "MaDonHangHienTai": None, "GhiChu": None, "NguoiCapNhat": None, "CapNhatLuc": None, "TrangThaiDonHienTai": None},
+            {"SoBan": 5, "TenBan": "Bàn 05", "KhuVuc": "Tầng 1 — Khu gần quầy", "SoChoNgoi": 4, "TrangThai": "Chờ dọn", "MaDonHangHienTai": None, "GhiChu": "Chờ dọn", "NguoiCapNhat": "Trần Thị Mai", "CapNhatLuc": datetime(2026, 12, 28, 20, 35), "TrangThaiDonHienTai": None},
+        ]
+
+        # Bếp không có quyền vào sơ đồ bàn -> 403
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        self.assertEqual(self.client.get("/tables").status_code, 403)
+
+        # Phục vụ mở sơ đồ bàn và bấm báo Bàn 05 Trống -> 200 & 302
+        self._login_as(4, "Phạm Quốc Bảo", ROLE_SERVER)
+        res = self.client.get("/tables")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Sơ đồ bàn ăn trực quan", res.get_data(as_text=True))
+
+        post_res = self.client.post("/tables/5/status", data={"trang_thai": "Trống", "ghi_chu": "Đã dọn sạch"})
+        self.assertEqual(post_res.status_code, 302)
+        mock_update.assert_called_once_with(so_ban=5, trang_thai="Trống", actor_id=4, ghi_chu="Đã dọn sạch", clear_order=True)
+
+        # Thu ngân gọi API đồng bộ bàn trực tiếp -> 200 JSON
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        api_res = self.client.get("/api/tables/status")
+        self.assertEqual(api_res.status_code, 200)
+        self.assertEqual(api_res.get_json()["summary"]["Trong"], 1)
 
 
 if __name__ == "__main__":

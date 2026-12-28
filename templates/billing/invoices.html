@@ -24,6 +24,7 @@
                     <th>Khách / Kênh</th>
                     <th class="text-end">Tiền hàng</th>
                     <th class="text-end">Giảm giá</th>
+                    <th class="text-end">Thuế VAT</th>
                     <th class="text-end">Phí giao</th>
                     <th class="text-end">Tổng thanh toán</th>
                     <th>Thanh toán</th>
@@ -42,6 +43,10 @@
                     </td>
                     <td class="text-end">{{ hd.TongTienHang|vnd }}</td>
                     <td class="text-end text-success">-{{ hd.TienGiamGia|vnd }}</td>
+                    <td class="text-end text-primary small">
+                        +{{ hd.TienThueVAT|vnd }}
+                        {% if hd.ThueVATPhanTram %}<div class="text-muted">({{ hd.ThueVATPhanTram|num }}%)</div>{% endif %}
+                    </td>
                     <td class="text-end">{{ hd.PhiGiaoHang|vnd }}</td>
                     <td class="text-end fw-bold text-danger">{{ hd.TongThanhToan|vnd }}</td>
                     <td class="small">
@@ -50,12 +55,12 @@
                     </td>
                     <td class="text-end">
                         <a href="{{ url_for('billing.invoice_print', invoice_id=hd.MaHoaDon) }}" class="btn btn-outline-success btn-sm">
-                            <i class="bi bi-printer"></i> In
+                            <i class="bi bi-printer"></i> In VAT
                         </a>
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="10" class="text-center text-muted py-4">Chưa có hóa đơn nào.</td></tr>
+                <tr><td colspan="11" class="text-center text-muted py-4">Chưa có hóa đơn nào.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

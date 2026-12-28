@@ -37,6 +37,7 @@
                         <ul class="dropdown-menu">
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.pos') }}"><i class="bi bi-plus-circle text-danger"></i> Tạo đơn POS đa kênh</a></li>
+                                <li><a class="dropdown-item fw-semibold text-success" href="{{ url_for('order.table_map') }}"><i class="bi bi-grid-3x3-gap-fill"></i> Sơ đồ bàn tại quán</a></li>
                             {% endif %}
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_KITCHEN, ROLE_DELIVERY, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.list_orders') }}"><i class="bi bi-receipt"></i> Quản lý đơn hàng</a></li>

@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Tạo đơn POS đa kênh — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h2 class="fw-bold mb-0"><i class="bi bi-plus-circle-fill text-danger"></i> Tạo đơn hàng đa kênh (POS)</h2>
-    <a href="{{ url_for('order.list_orders') }}" class="btn btn-outline-secondary btn-sm">Danh sách đơn hàng</a>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('order.table_map') }}" class="btn btn-outline-success btn-sm fw-semibold">
+            <i class="bi bi-grid-3x3-gap-fill"></i> Sơ đồ bàn ({{ table_summary.Trong }}/{{ table_summary.Tong }} trống)
+        </a>
+        <a href="{{ url_for('order.list_orders') }}" class="btn btn-outline-secondary btn-sm">Danh sách đơn hàng</a>
+    </div>
 </div>
 
 <form method="post" class="card border-0 shadow-sm rounded-4 p-4">
@@ -27,7 +32,7 @@
         </div>
         <div class="col-md-2 service-field-dinein">
             <label class="form-label fw-semibold">Số bàn <span class="text-danger">*</span></label>
-            <input type="number" name="so_ban" class="form-control" min="1" placeholder="VD: 5">
+            <input type="number" name="so_ban" id="posTableInput" value="{{ prefill_table or '' }}" class="form-control" min="1" placeholder="Chọn ở sơ đồ">
         </div>
         <div class="col-md-2 service-field-takeaway d-none">
             <label class="form-label fw-semibold">STT Mang đi</label>
@@ -38,6 +43,31 @@
             <input type="text" name="sdt_khach" class="form-control" placeholder="VD: 0912000001">
         </div>
     </div>
+
+    {% if tables %}
+    <!-- Mini sơ đồ chọn bàn trực quan kiểu rạp chiếu phim ngay trên POS -->
+    <div class="service-field-dinein border rounded-4 p-3 bg-light mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
+            <span class="fw-bold text-danger"><i class="bi bi-grid-3x3-gap-fill"></i> Chọn nhanh bàn trống cho khách (đồng bộ với Phục vụ):</span>
+            <div class="d-flex flex-wrap gap-1">
+                <span class="badge bg-success">🟢 Trống ({{ table_summary.Trong }})</span>
+                <span class="badge bg-danger">🔴 Đang có khách ({{ table_summary.DangPhucVu }})</span>
+                <span class="badge bg-warning text-dark">🟡 Chờ dọn ({{ table_summary.ChoDon }})</span>
+                <span class="badge bg-primary">🔵 Giữ chỗ ({{ table_summary.DaGiuCho }})</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% for t in tables %}
+            <button type="button"
+                    class="btn btn-sm pos-table-btn {{ 'btn-success fw-bold' if prefill_table == t.SoBan else ('btn-outline-success' if t.TrangThai == 'Trống' else ('btn-danger disabled' if t.TrangThai == 'Đang phục vụ' else ('btn-warning text-dark disabled' if t.TrangThai == 'Chờ dọn' else 'btn-primary disabled'))) }}"
+                    data-so-ban="{{ t.SoBan }}"
+                    {% if t.TrangThai != 'Trống' and prefill_table != t.SoBan %}disabled title="{{ t.TenBan }} — {{ t.TrangThai }}"{% else %}title="{{ t.TenBan }} ({{ t.KhuVuc }}, {{ t.SoChoNgoi }} chỗ) — Trống"{% endif %}>
+                {{ t.TenBan }} <small>({{ t.SoChoNgoi }}c)</small>
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Thông tin giao hàng -->
     <div class="service-field-delivery d-none border rounded-3 p-3 bg-light mb-4">
@@ -101,12 +131,12 @@
         </div>
         {% if current_user.TenChucVu in [ROLE_CASHIER, ROLE_MANAGER] %}
         <div class="col-md-3">
-            <label class="form-label fw-semibold">Thanh toán ngay (tùy chọn)</label>
+            <label class="form-label fw-semibold">Xuất hóa đơn VAT ({{ DEFAULT_VAT_RATE|num }}%) ngay</label>
             <select name="pay_now_method" class="form-select">
-                <option value="">-- Lập hóa đơn sau --</option>
                 {% for pm in payment_methods %}
-                    <option value="{{ pm }}">{{ pm }}</option>
+                    <option value="{{ pm }}" {% if pm == 'Tiền mặt' %}selected{% endif %}>{{ pm }} (Xuất hóa đơn ngay)</option>
                 {% endfor %}
+                <option value="">-- Lập hóa đơn sau --</option>
             </select>
         </div>
         <div class="col-md-3">
@@ -117,7 +147,7 @@
     </div>
 
     <div class="d-flex justify-content-end gap-2">
-        <button type="submit" class="btn btn-jb px-4"><i class="bi bi-check2-circle"></i> Tạo đơn hàng (sp_TaoDonHang)</button>
+        <button type="submit" class="btn btn-jb px-4"><i class="bi bi-receipt-cutoff"></i> Tạo đơn &amp; Xuất hóa đơn VAT</button>
     </div>
 </form>
 {% endblock %}
@@ -134,6 +164,19 @@ document.addEventListener("change", (e) => {
             if (sel && kind) sel.value = kind;
         }
     }
+});
+document.querySelectorAll(".pos-table-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const sb = btn.getAttribute("data-so-ban");
+        const inp = document.getElementById("posTableInput");
+        if (inp && sb) inp.value = sb;
+        document.querySelectorAll(".pos-table-btn:not(:disabled)").forEach((b) => {
+            b.classList.remove("btn-success", "fw-bold");
+            b.classList.add("btn-outline-success");
+        });
+        btn.classList.remove("btn-outline-success");
+        btn.classList.add("btn-success", "fw-bold");
+    });
 });
 </script>
 {% endblock %}

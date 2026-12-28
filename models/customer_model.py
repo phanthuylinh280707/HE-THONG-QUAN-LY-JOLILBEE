@@ -164,7 +164,7 @@ def add_customer_address(
         return int(cur.fetchone()[0])
 
 
-# --- Phản hồi khách hàng ---
+# --- Phản hồi & Đánh giá sao khách hàng ---
 
 
 def create_feedback(
@@ -173,12 +173,60 @@ def create_feedback(
     kenh_tiep_nhan: str,
     loai_phan_hoi: str,
     noi_dung: str,
+    so_sao: int | None = None,
 ) -> int:
+    clean_stars = None
+    if so_sao is not None:
+        val = int(so_sao)
+        if 1 <= val <= 5:
+            clean_stars = val
     sql = """
-        INSERT INTO PHANHOI (MaKhachHang, MaDonHang, KenhTiepNhan, LoaiPhanHoi, NoiDung, TrangThaiXuLy)
-        VALUES (?, ?, ?, ?, ?, N'Mới tiếp nhận')
+        INSERT INTO PHANHOI (MaKhachHang, MaDonHang, KenhTiepNhan, LoaiPhanHoi, NoiDung, SoSao, TrangThaiXuLy)
+        VALUES (?, ?, ?, ?, ?, ?, N'Mới tiếp nhận')
     """
-    return execute_insert_identity(sql, (ma_kh, ma_don, kenh_tiep_nhan, loai_phan_hoi, noi_dung.strip()))
+    return execute_insert_identity(sql, (ma_kh, ma_don, kenh_tiep_nhan, loai_phan_hoi, noi_dung.strip(), clean_stars))
+
+
+def get_rating_summary() -> dict[str, Any]:
+    """Tổng hợp điểm đánh giá trung bình theo thang 1–5 sao và phân bố từng mức sao."""
+    row = query_one(
+        """
+        SELECT COUNT(SoSao) AS TongDanhGia,
+               ISNULL(AVG(CAST(SoSao AS FLOAT)), 0) AS DiemTrungBinh,
+               SUM(CASE WHEN SoSao = 5 THEN 1 ELSE 0 END) AS Sao5,
+               SUM(CASE WHEN SoSao = 4 THEN 1 ELSE 0 END) AS Sao4,
+               SUM(CASE WHEN SoSao = 3 THEN 1 ELSE 0 END) AS Sao3,
+               SUM(CASE WHEN SoSao = 2 THEN 1 ELSE 0 END) AS Sao2,
+               SUM(CASE WHEN SoSao = 1 THEN 1 ELSE 0 END) AS Sao1
+        FROM PHANHOI
+        WHERE SoSao IS NOT NULL
+        """
+    )
+    if not row:
+        return {"TongDanhGia": 0, "DiemTrungBinh": 0.0, "Breakdown": [(s, 0, 0) for s in (5, 4, 3, 2, 1)]}
+    total = int(row["TongDanhGia"] or 0)
+    avg = round(float(row["DiemTrungBinh"] or 0.0), 1)
+    breakdown = []
+    for s in (5, 4, 3, 2, 1):
+        cnt = int(row[f"Sao{s}"] or 0)
+        pct = int(round((cnt / total) * 100)) if total > 0 else 0
+        breakdown.append((s, cnt, pct))
+    return {"TongDanhGia": total, "DiemTrungBinh": avg, "Breakdown": breakdown}
+
+
+def list_public_reviews(limit: int = 12) -> list[dict[str, Any]]:
+    """Danh sách đánh giá sao công khai gần nhất của khách hàng."""
+    return query_all(
+        f"""
+        SELECT TOP {int(limit)} ph.MaPhanHoi, ph.MaDonHang, ph.LoaiPhanHoi, ph.NoiDung, ph.SoSao,
+               ph.ThoiGianTiepNhan, ph.KetQuaXuLy,
+               COALESCE(kh.HoTen, N'Khách hàng Jollibee') AS TenKhachHang
+        FROM PHANHOI ph
+        LEFT JOIN KHACHHANG kh ON kh.MaKhachHang = ph.MaKhachHang
+        WHERE ph.SoSao IS NOT NULL
+        ORDER BY ph.ThoiGianTiepNhan DESC, ph.MaPhanHoi DESC
+        """
+    )
 
 
 def list_feedbacks(status: str | None = None, loai: str | None = None) -> list[dict[str, Any]]:
@@ -194,7 +242,7 @@ def list_feedbacks(status: str | None = None, loai: str | None = None) -> list[d
     return query_all(
         f"""
         SELECT ph.MaPhanHoi, ph.MaKhachHang, kh.HoTen AS TenKhachHang, kh.SoDienThoai,
-               ph.MaDonHang, ph.KenhTiepNhan, ph.LoaiPhanHoi, ph.NoiDung,
+               ph.MaDonHang, ph.KenhTiepNhan, ph.LoaiPhanHoi, ph.NoiDung, ph.SoSao,
                ph.ThoiGianTiepNhan, ph.TrangThaiXuLy, ph.KetQuaXuLy, ph.ThoiGianXuLy,
                nv.HoTen AS NhanVienXuLy
         FROM PHANHOI ph

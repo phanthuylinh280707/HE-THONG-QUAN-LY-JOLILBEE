@@ -25,10 +25,12 @@
                         {% endfor %}
                     </tbody>
                     <tfoot class="table-light">
-                        <tr><th colspan="4" class="text-end">Tổng tiền hàng:</th><th class="text-end text-danger fs-5">{{ order.TamTinh|vnd }}</th></tr>
+                        <tr><th colspan="4" class="text-end">Tổng tiền hàng (chưa VAT):</th><th class="text-end">{{ order.TamTinh|vnd }}</th></tr>
+                        <tr><th colspan="4" class="text-end text-primary">Thuế GTGT dự kiến (VAT {{ DEFAULT_VAT_RATE|num }}%):</th><th class="text-end text-primary">+{{ (order.TamTinh * DEFAULT_VAT_RATE / 100)|round|int|vnd }}</th></tr>
                         {% if order.GiaoHang %}
                         <tr><th colspan="4" class="text-end">Phí giao hàng:</th><th class="text-end">{{ order.GiaoHang.PhiGiaoHang|vnd }}</th></tr>
                         {% endif %}
+                        <tr class="table-warning"><th colspan="4" class="text-end fs-6">Tạm tính gồm VAT (chưa trừ KM/hạng):</th><th class="text-end text-danger fs-5">{{ (order.TamTinh + (order.TamTinh * DEFAULT_VAT_RATE / 100)|round|int + (order.GiaoHang.PhiGiaoHang if order.GiaoHang else 0))|vnd }}</th></tr>
                     </tfoot>
                 </table>
             </div>

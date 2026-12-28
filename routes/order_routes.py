@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 
 from config import (
     ORDER_STATUS_ALL,
@@ -15,8 +15,9 @@ from config import (
     ROLE_MANAGER,
     ROLE_SERVER,
     SERVICE_TYPES,
+    TABLE_STATUSES,
 )
-from models import auth_model, billing_model, customer_model, inventory_model, menu_model, order_model
+from models import auth_model, billing_model, customer_model, inventory_model, menu_model, order_model, table_model
 from utils.auth import current_user, role_required
 from utils.db import AppDBError
 from utils.payment import build_payment_reference
@@ -100,6 +101,8 @@ def pos():
                 ghi_chu=ghi_chu,
                 delivery_info=delivery_info,
             )
+            if loai_phuc_vu == "Ăn tại quán" and so_ban:
+                table_model.occupy_table_for_order(so_ban, ma_don, int(user["MaNhanVien"]))
 
             pay_now_method = (request.form.get("pay_now_method") or "").strip()
             if pay_now_method in PAYMENT_METHODS and user["TenChucVu"] in (ROLE_CASHIER, ROLE_MANAGER):
@@ -112,7 +115,7 @@ def pos():
                     ma_km=None,
                     ma_tham_chieu=ref,
                 )
-                flash(f"Đã tạo đơn #{ma_don} và thanh toán ngay ({pay_now_method}) — Hóa đơn #{ma_hd}.", "success")
+                flash(f"Đã tạo đơn #{ma_don} và xuất ngay Hóa đơn VAT ({pay_now_method}) — Hóa đơn #{ma_hd}.", "success")
                 return redirect(url_for("billing.invoice_print", invoice_id=ma_hd))
 
             flash(f"Đã tạo đơn hàng #{ma_don} thành công.", "success")
@@ -121,14 +124,19 @@ def pos():
             flash(exc.message, "danger")
             return redirect(url_for("order.pos"))
 
+    prefill_table_raw = (request.args.get("so_ban") or "").strip()
+    prefill_table = int(prefill_table_raw) if prefill_table_raw.isdigit() else None
     try:
         channels = order_model.list_channels()
         products = menu_model.list_products(only_active=True)
         combos = menu_model.list_combos(only_active=True)
         next_takeaway = order_model.next_takeaway_number()
+        tables = table_model.list_tables()
+        table_summary = table_model.summarize_tables(tables)
     except AppDBError as exc:
         flash(exc.message, "danger")
         channels, products, combos, next_takeaway = [], [], [], 101
+        tables, table_summary = [], {"Tong": 0, "Trong": 0, "DangPhucVu": 0, "ChoDon": 0, "DaGiuCho": 0}
 
     return render_template(
         "orders/pos.html",
@@ -138,6 +146,9 @@ def pos():
         service_types=SERVICE_TYPES,
         payment_methods=PAYMENT_METHODS,
         next_takeaway=next_takeaway,
+        tables=tables,
+        table_summary=table_summary,
+        prefill_table=prefill_table,
     )
 
 
@@ -215,6 +226,7 @@ def update_status(order_id: int):
             ly_do=ly_do or None,
             ma_nhan_vien_duyet=ma_nv_duyet,
         )
+        table_model.sync_table_after_order_status(order_id, new_status, int(user["MaNhanVien"]))
         flash(f"Đã cập nhật đơn #{order_id} sang trạng thái '{new_status}'.", "success")
     except AppDBError as exc:
         flash(exc.message, "danger")
@@ -468,3 +480,72 @@ def delivery_complete(order_id: int):
     except AppDBError as exc:
         flash(exc.message, "danger")
     return redirect(url_for("order.delivery"))
+
+
+# --- Sơ đồ bàn ăn trực quan tại quán (Phục vụ & Thu ngân) ---
+
+
+@order_bp.route("/tables")
+@role_required(ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER)
+def table_map():
+    """Sơ đồ bàn trực quan kiểu chọn ghế rạp chiếu phim — Phục vụ báo bàn trống, Thu ngân xếp khách."""
+    try:
+        tables = table_model.list_tables()
+        zones = table_model.group_tables_by_zone(tables)
+        summary = table_model.summarize_tables(tables)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        tables, zones = [], []
+        summary = {"Tong": 0, "Trong": 0, "DangPhucVu": 0, "ChoDon": 0, "DaGiuCho": 0}
+    return render_template(
+        "orders/tables.html",
+        tables=tables,
+        zones=zones,
+        summary=summary,
+        table_statuses=TABLE_STATUSES,
+    )
+
+
+@order_bp.route("/tables/<int:so_ban>/status", methods=["POST"])
+@role_required(ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER)
+def update_table_status_route(so_ban: int):
+    user = current_user()
+    trang_thai = (request.form.get("trang_thai") or "").strip()
+    ghi_chu = (request.form.get("ghi_chu") or "").strip()
+    try:
+        table_model.update_table_status(
+            so_ban=so_ban,
+            trang_thai=trang_thai,
+            actor_id=int(user["MaNhanVien"]),
+            ghi_chu=ghi_chu or None,
+            clear_order=(trang_thai in ("Trống", "Chờ dọn")),
+        )
+        flash(f"Đã cập nhật Bàn {so_ban:02d} sang trạng thái '{trang_thai}'.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("order.table_map"))
+
+
+@order_bp.route("/api/tables/status")
+@role_required(ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER)
+def api_tables_status():
+    """API đồng bộ thời gian thực trạng thái bàn giữa nhân viên Phục vụ và Thu ngân."""
+    try:
+        tables = table_model.list_tables()
+        summary = table_model.summarize_tables(tables)
+        payload = [
+            {
+                "SoBan": int(t["SoBan"]),
+                "TenBan": t["TenBan"],
+                "KhuVuc": t["KhuVuc"],
+                "SoChoNgoi": int(t["SoChoNgoi"]),
+                "TrangThai": t["TrangThai"],
+                "MaDonHangHienTai": int(t["MaDonHangHienTai"]) if t.get("MaDonHangHienTai") else None,
+                "NguoiCapNhat": t.get("NguoiCapNhat") or "",
+                "GhiChu": t.get("GhiChu") or "",
+            }
+            for t in tables
+        ]
+        return jsonify({"summary": summary, "tables": payload})
+    except AppDBError as exc:
+        return jsonify({"error": exc.message}), 500

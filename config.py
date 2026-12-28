@@ -29,6 +29,8 @@ class Config:
     STORE_ADDRESS = "156 Nguyễn Huệ, phường Vĩnh Ninh, thành phố Huế"
     STORE_HOURS = "08:30 – 22:00 hằng ngày"
     STORE_HOTLINE = "1900 1533"
+    STORE_TAX_CODE = "0303883266-015"
+    DEFAULT_VAT_RATE = 8.0  # Thuế GTGT ngành F&B (8%)
 
 
 # Tên chức vụ khớp chính xác với bảng CHUCVU trong Jollibee_CSDL.sql
@@ -95,4 +97,13 @@ REPLENISH_STATUSES = [
     "Đã xuất sang bếp",
     "Bếp đã nhận đủ",
     "Đã hủy",
+]
+
+DEFAULT_VAT_RATE = 8.0
+
+TABLE_STATUSES = [
+    "Trống",
+    "Đang phục vụ",
+    "Chờ dọn",
+    "Đã giữ chỗ",
 ]

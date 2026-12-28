@@ -1,73 +1,251 @@
 {% extends "base.html" %}
-{% block title %}Tra cứu đơn hàng — {{ STORE_NAME }}{% endblock %}
+{% block title %}Theo dõi trạng thái đơn hàng — {{ STORE_NAME }}{% endblock %}
+{% block extra_css %}
+<style>
+.order-stepper {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    position: relative;
+}
+@media (max-width: 767px) {
+    .order-stepper {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+.order-step-item {
+    border: 1px solid #e9ecef;
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+    background: #f8f9fa;
+    transition: all 0.25s ease;
+}
+.order-step-item.done {
+    background: #eaf7ee;
+    border-color: #198754;
+    color: #146c43;
+}
+.order-step-item.current {
+    background: #fff3cd;
+    border: 2px solid #c8102e;
+    color: #c8102e;
+    box-shadow: 0 2px 10px rgba(200, 16, 46, 0.15);
+}
+.order-step-icon {
+    font-size: 1.25rem;
+    line-height: 1;
+    margin-bottom: 4px;
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<h2 class="fw-bold mb-3"><i class="bi bi-search text-danger"></i> Tra cứu đơn hàng &amp; Lịch sử mua hàng</h2>
-<p class="text-muted">Nhập <strong>mã đơn hàng</strong>, <strong>mã hóa đơn</strong> hoặc <strong>số điện thoại khách hàng</strong> (ví dụ: <code>0912000001</code> hoặc <code>15</code>).</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-broadcast text-danger"></i> Theo dõi tiến độ đơn hàng trực tuyến</h2>
+        <div class="text-muted small">Kiểm soát trực tiếp từng công đoạn: Chờ xác nhận → Đã xác nhận → Đang chế biến → Đã hoàn thành → Sẵn sàng phục vụ/giao → Hoàn tất (tự động làm mới mỗi 10 giây).</div>
+    </div>
+    <a href="{{ url_for('public.menu') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-grid"></i> Đặt thêm món</a>
+</div>
 
 <form method="get" action="{{ url_for('public.track_order') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
     <div class="input-group">
-        <input type="text" name="q" class="form-control form-control-lg" value="{{ keyword }}" placeholder="Nhập mã đơn hàng, mã hóa đơn hoặc số điện thoại...">
+        <input type="text" name="q" class="form-control form-control-lg" value="{{ keyword }}" placeholder="Nhập mã đơn hàng, mã hóa đơn hoặc số điện thoại (VD: 0888717607 hoặc 15)...">
         <button type="submit" class="btn btn-jb px-4"><i class="bi bi-search"></i> Tra cứu</button>
     </div>
 </form>
 
-{% if searched %}
-    {% if orders %}
-        <div class="row g-3">
-            {% for o in orders %}
-            <div class="col-12">
-                <div class="card border-0 shadow-sm rounded-4">
-                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div>
-                            <span class="fw-bold fs-5 text-danger">Đơn hàng #{{ o.MaDonHang }}</span>
-                            {% if o.MaHoaDon %}<span class="badge bg-light text-dark border ms-2">Hóa đơn #{{ o.MaHoaDon }}</span>{% endif %}
-                            <span class="text-muted small ms-2">{{ o.NgayDat|dt }}</span>
-                        </div>
-                        <span class="badge bg-{{ o.TrangThaiDon|badge }} fs-6">{{ o.TrangThaiDon }}</span>
+{% set display_orders = orders if searched else recent_orders_list %}
+
+{% if not searched and recent_orders_list %}
+<div class="alert alert-light border rounded-4 d-flex align-items-center justify-content-between mb-3 small">
+    <div><i class="bi bi-clock-history text-danger"></i> <strong>Đơn hàng bạn vừa đặt trên trình duyệt này</strong> (tự động hiển thị và cập nhật tiến độ trực tiếp):</div>
+    <span class="badge bg-success"><i class="bi bi-arrow-repeat"></i> Tự động cập nhật</span>
+</div>
+{% endif %}
+
+{% if display_orders %}
+    {% set step_meta = [
+        ('Chờ xác nhận', 'bi-inbox-fill', 'Tiếp nhận'),
+        ('Đã xác nhận', 'bi-clipboard2-check-fill', 'Đã xác nhận'),
+        ('Đang chế biến', 'bi-fire', 'Bếp đang nấu'),
+        ('Đã hoàn thành', 'bi-box2-heart-fill', 'Nấu xong'),
+        ('Sẵn sàng phục vụ/giao', 'bi-bell-fill', 'Sẵn sàng / Đang giao'),
+        ('Đã phục vụ/Đã giao', 'bi-check-circle-fill', 'Hoàn tất')
+    ] %}
+    <div class="row g-4">
+        {% for o in display_orders %}
+        <div class="col-12">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden live-order-card" data-order-id="{{ o.MaDonHang }}" data-terminal="{{ '1' if o.TrangThaiDon in ['Đã phục vụ/Đã giao', 'Đã hủy'] else '0' }}">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                    <div>
+                        <span class="fw-bold fs-5 text-danger">Đơn hàng #{{ o.MaDonHang }}</span>
+                        {% if o.MaHoaDon %}
+                            <a href="{{ url_for('public.public_invoice_view', order_id=o.MaDonHang) }}" class="badge bg-success text-decoration-none ms-2">
+                                <i class="bi bi-receipt"></i> Hóa đơn VAT #{{ o.MaHoaDon }}
+                            </a>
+                        {% endif %}
+                        <span class="text-muted small ms-2"><i class="bi bi-clock"></i> {{ o.NgayDat|dt }}</span>
                     </div>
-                    <div class="card-body">
-                        <div class="row g-2 small text-muted mb-3">
-                            <div class="col-sm-4"><strong>Kênh đặt:</strong> {{ o.TenKenh }}</div>
-                            <div class="col-sm-4"><strong>Phục vụ:</strong> {{ o.LoaiPhucVu }}
-                                {% if o.SoBan %}(Bàn {{ o.SoBan }}){% endif %}
-                                {% if o.SoThuTuMangDi %}(STT {{ o.SoThuTuMangDi }}){% endif %}
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-{{ o.TrangThaiDon|badge }} fs-6 live-status-badge">{{ o.TrangThaiDon }}</span>
+                        {% if o.TrangThaiDon not in ['Đã phục vụ/Đã giao', 'Đã hủy'] %}
+                            <span class="small text-muted live-sync-indicator"><i class="bi bi-broadcast text-success"></i> Đang theo dõi</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Thanh tiến độ 6 công đoạn trực quan -->
+                    {% if o.TrangThaiDon == 'Đã hủy' %}
+                    <div class="alert alert-danger rounded-3 py-2 mb-3">
+                        <i class="bi bi-x-octagon-fill"></i> <strong>Đơn hàng này đã bị hủy.</strong>
+                    </div>
+                    {% else %}
+                    <div class="mb-4">
+                        <div class="small fw-semibold text-muted mb-2">Tiến độ xử lý đơn hàng (6 công đoạn):</div>
+                        <div class="order-stepper">
+                            {% for st_name, st_icon, st_short in step_meta %}
+                            {% set idx = loop.index0 %}
+                            <div class="order-step-item {{ 'done' if o.StepIndex > idx else ('current' if o.StepIndex == idx else '') }}" data-step-index="{{ idx }}">
+                                <div class="order-step-icon"><i class="bi {{ st_icon }}"></i></div>
+                                <div class="fw-bold" style="font-size: 0.78rem;">{{ loop.index }}. {{ st_short }}</div>
+                                <div class="text-muted" style="font-size: 0.7rem;">{{ st_name }}</div>
                             </div>
-                            <div class="col-sm-4 text-sm-end">
-                                <strong>Tổng tiền:</strong>
-                                <span class="text-danger fw-bold fs-6">{{ (o.TongThanhToan if o.TongThanhToan is not none else o.TamTinh)|vnd }}</span>
-                                {% if o.PhuongThuc %}
-                                    <div class="small"><span class="badge bg-{{ o.TrangThaiTT|badge }}">{{ o.PhuongThuc }} · {{ o.TrangThaiTT }}</span></div>
-                                {% else %}
-                                    <div class="small text-muted">Chưa thanh toán</div>
-                                {% endif %}
-                            </div>
+                            {% endfor %}
                         </div>
-                        <div class="table-responsive">
-                            <table class="table table-sm mb-0">
-                                <thead class="table-light">
-                                    <tr><th>#</th><th>Món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá bán</th><th class="text-end">Thành tiền</th><th>Ghi chú</th></tr>
-                                </thead>
-                                <tbody>
-                                    {% for ct in o.ChiTiet %}
-                                    <tr>
-                                        <td>{{ ct.STT }}</td>
-                                        <td>{{ ct.TenMon }}</td>
-                                        <td class="text-center">{{ ct.SoLuong }}</td>
-                                        <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
-                                        <td class="text-end fw-semibold">{{ ct.ThanhTien|vnd }}</td>
-                                        <td class="small text-muted">{{ ct.GhiChuMon or '—' }}</td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-2 small text-muted mb-3">
+                        <div class="col-sm-4">
+                            <strong>Kênh đặt:</strong> {{ o.TenKenh }}<br>
+                            <strong>Phục vụ:</strong> {{ o.LoaiPhucVu }}
+                            {% if o.SoBan %}(Bàn {{ o.SoBan }}){% endif %}
+                            {% if o.SoThuTuMangDi %}(STT {{ o.SoThuTuMangDi }}){% endif %}
                         </div>
+                        <div class="col-sm-4">
+                            {% if o.GiaoHang %}
+                                <strong>Giao tới:</strong> {{ o.GiaoHang.TenNguoiNhan }} — {{ o.GiaoHang.DiaChiGiao }}
+                                {% if o.GiaoHang.NhanVienGiao %}<div><strong>Tài xế:</strong> {{ o.GiaoHang.NhanVienGiao }}</div>{% endif %}
+                            {% endif %}
+                        </div>
+                        <div class="col-sm-4 text-sm-end">
+                            <strong>Tổng tiền {% if o.TienThueVAT %}(gồm VAT {{ o.ThueVATPhanTram|num }}%){% endif %}:</strong>
+                            <span class="text-danger fw-bold fs-6">{{ (o.TongThanhToan if o.TongThanhToan is not none else o.TamTinh)|vnd }}</span>
+                            {% if o.TienThueVAT %}
+                                <div class="small text-primary">Trong đó thuế VAT: {{ o.TienThueVAT|vnd }}</div>
+                            {% endif %}
+                            {% if o.PhuongThuc %}
+                                <div class="small mt-1"><span class="badge bg-{{ o.TrangThaiTT|badge }}">{{ o.PhuongThuc }} · {{ o.TrangThaiTT }}</span></div>
+                            {% else %}
+                                <div class="small text-muted">Chưa xuất hóa đơn</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm mb-0">
+                            <thead class="table-light">
+                                <tr><th>#</th><th>Món / Combo</th><th class="text-center">SL</th><th class="text-end">Đơn giá bán</th><th class="text-end">Thành tiền</th><th>Ghi chú</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for ct in o.ChiTiet %}
+                                <tr>
+                                    <td>{{ ct.STT }}</td>
+                                    <td>{{ ct.TenMon }}</td>
+                                    <td class="text-center">{{ ct.SoLuong }}</td>
+                                    <td class="text-end">{{ ct.DonGiaBan|vnd }}</td>
+                                    <td class="text-end fw-semibold">{{ ct.ThanhTien|vnd }}</td>
+                                    <td class="small text-muted">{{ ct.GhiChuMon or '—' }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% if o.NhatKy %}
+                    <div class="bg-light rounded-3 p-2 px-3 small mb-3">
+                        <div class="fw-semibold mb-1"><i class="bi bi-clock-history text-danger"></i> Lịch sử cập nhật công đoạn:</div>
+                        <ul class="mb-0 ps-3">
+                            {% for nk in o.NhatKy %}
+                            <li>
+                                <span class="text-muted">{{ nk.ThoiGian|dt }}</span> —
+                                <strong>{{ nk.LoaiThaoTac }}</strong>: {{ nk.GiaTriMoi }}
+                                {% if nk.LyDo %}<em class="text-muted">({{ nk.LyDo }})</em>{% endif %}
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                        {% if o.MaHoaDon %}
+                        <a href="{{ url_for('public.public_invoice_view', order_id=o.MaDonHang) }}" class="btn btn-jb btn-sm">
+                            <i class="bi bi-printer-fill"></i> Xem &amp; In Hóa đơn VAT #{{ o.MaHoaDon }}
+                        </a>
+                        {% else %}
+                        <a href="{{ url_for('public.order_payment', order_id=o.MaDonHang) }}" class="btn btn-outline-danger btn-sm">
+                            <i class="bi bi-credit-card"></i> Thanh toán &amp; Xuất hóa đơn VAT
+                        </a>
+                        {% endif %}
+                        <a href="{{ url_for('public.feedback', ma_don_hang=o.MaDonHang) }}" class="btn btn-outline-warning text-dark btn-sm">
+                            <i class="bi bi-star-fill text-warning"></i> Đánh giá đơn hàng (1–5★)
+                        </a>
                     </div>
                 </div>
             </div>
-            {% endfor %}
         </div>
-    {% else %}
-        <div class="alert alert-warning">Không tìm thấy đơn hàng nào khớp với từ khóa <strong>{{ keyword }}</strong>.</div>
-    {% endif %}
+        {% endfor %}
+    </div>
+{% elif searched %}
+    <div class="alert alert-warning rounded-4">Không tìm thấy đơn hàng nào khớp với từ khóa <strong>{{ keyword }}</strong>.</div>
+{% else %}
+    <div class="card border-0 shadow-sm rounded-4 p-4 text-center text-muted">
+        <i class="bi bi-search fs-2 mb-2 text-danger"></i>
+        <div>Nhập <strong>mã đơn hàng</strong>, <strong>mã hóa đơn</strong> hoặc <strong>số điện thoại</strong> của bạn ở khung trên để theo dõi tiến độ chế biến &amp; giao hàng trực tiếp.</div>
+    </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const cards = Array.from(document.querySelectorAll(".live-order-card[data-terminal='0']"));
+    if (!cards.length) return;
+
+    async function pollAll() {
+        for (const card of cards) {
+            if (card.getAttribute("data-terminal") === "1") continue;
+            const orderId = card.getAttribute("data-order-id");
+            try {
+                const resp = await fetch(`/api/orders/${orderId}/status`);
+                if (!resp.ok) continue;
+                const data = await resp.json();
+                const badge = card.querySelector(".live-status-badge");
+                if (badge && data.TrangThaiDon) {
+                    badge.textContent = data.TrangThaiDon;
+                }
+                const stepIdx = typeof data.StepIndex === "number" ? data.StepIndex : -1;
+                card.querySelectorAll(".order-step-item").forEach((el) => {
+                    const idx = parseInt(el.getAttribute("data-step-index") || "0", 10);
+                    el.classList.remove("done", "current");
+                    if (stepIdx > idx) el.classList.add("done");
+                    else if (stepIdx === idx) el.classList.add("current");
+                });
+                const ind = card.querySelector(".live-sync-indicator");
+                if (ind) {
+                    const now = new Date();
+                    ind.innerHTML = `<i class="bi bi-broadcast text-success"></i> Cập nhật lúc ${now.toLocaleTimeString("vi-VN")}`;
+                }
+                if (data.IsCanceled || data.TrangThaiDon === "Đã phục vụ/Đã giao") {
+                    card.setAttribute("data-terminal", "1");
+                }
+            } catch (_e) {}
+        }
+    }
+
+    setInterval(pollAll, 10000);
+})();
+</script>
 {% endblock %}

@@ -96,8 +96,26 @@
                     </div>
 
                     <div class="mb-3 service-field-dinein">
-                        <label class="form-label fw-semibold">Số bàn <span class="text-danger">*</span></label>
-                        <input type="number" name="so_ban" class="form-control" min="1" max="100" placeholder="Nhập số bàn tại quán (ví dụ: 5)">
+                        <label class="form-label fw-semibold">Số bàn tại quán <span class="text-danger">*</span></label>
+                        <input type="number" name="so_ban" id="cartTableInput" class="form-control mb-2" min="1" max="100" placeholder="Bấm chọn bàn trống bên dưới hoặc nhập số bàn">
+                        {% if tables %}
+                        <div class="border rounded-3 p-2 bg-light small">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-semibold"><i class="bi bi-grid-3x3-gap text-danger"></i> Chọn nhanh bàn trống tại quán:</span>
+                                <span><span class="badge bg-success">Trống</span> <span class="badge bg-danger">Có khách</span> <span class="badge bg-warning text-dark">Chờ dọn</span></span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for t in tables %}
+                                <button type="button"
+                                        class="btn btn-sm py-0 px-2 cart-table-pick {{ 'btn-outline-success' if t.TrangThai == 'Trống' else ('btn-danger disabled' if t.TrangThai == 'Đang phục vụ' else ('btn-warning text-dark disabled' if t.TrangThai == 'Chờ dọn' else 'btn-primary disabled')) }}"
+                                        data-table="{{ t.SoBan }}"
+                                        {% if t.TrangThai != 'Trống' %}disabled title="Bàn {{ t.SoBan }}: {{ t.TrangThai }}"{% else %}title="Bàn {{ t.SoBan }} ({{ t.SoChoNgoi }} chỗ) — Trống"{% endif %}>
+                                    B{{ "%02d"|format(t.SoBan) }}
+                                </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
                     </div>
 
                     <div class="alert alert-info py-2 small service-field-takeaway d-none">
@@ -180,13 +198,14 @@
                         <div id="cartPromoFeedback" class="small"></div>
 
                         <div class="border-top border-warning mt-2 pt-2 small">
-                            <div class="d-flex justify-content-between"><span>Tiền hàng:</span><strong id="pvSubtotal">{{ total_amt|vnd }}</strong></div>
+                            <div class="d-flex justify-content-between"><span>Tiền hàng (chưa VAT):</span><strong id="pvSubtotal">{{ initial_pricing.TongTienHang|vnd }}</strong></div>
                             <div class="d-flex justify-content-between text-success"><span>Giảm khuyến mãi:</span><strong id="pvPromo">-0 đ</strong></div>
                             <div class="d-flex justify-content-between text-success"><span>Ưu đãi hạng thành viên:</span><strong id="pvMember">-0 đ</strong></div>
                             <div class="d-flex justify-content-between text-success"><span>Giảm đổi điểm:</span><strong id="pvRedeem">-0 đ</strong></div>
+                            <div class="d-flex justify-content-between text-primary"><span>Thuế GTGT (VAT {{ vat_rate|num }}%):</span><strong id="pvVat">+{{ initial_pricing.TienThueVAT|vnd }}</strong></div>
                             <div class="d-flex justify-content-between"><span>Phí giao hàng:</span><strong id="pvShip">0 đ</strong></div>
                             <div class="d-flex justify-content-between border-top mt-1 pt-1 fs-6 fw-bold text-danger">
-                                <span>Dự kiến thanh toán:</span><span id="pvTotal">{{ total_amt|vnd }}</span>
+                                <span>Tổng thanh toán (gồm VAT):</span><span id="pvTotal">{{ initial_pricing.TongThanhToan|vnd }}</span>
                             </div>
                         </div>
                     </div>
@@ -231,8 +250,15 @@
                         <textarea name="ghi_chu" class="form-control" rows="2" placeholder="Yêu cầu chung cho đơn hàng..."></textarea>
                     </div>
 
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="issue_invoice_now" value="1" id="issueInvoiceNow" checked>
+                        <label class="form-check-label small fw-semibold" for="issueInvoiceNow">
+                            <i class="bi bi-receipt text-danger"></i> Xuất Hóa đơn GTGT (VAT {{ vat_rate|num }}%) ngay khi đặt món
+                        </label>
+                    </div>
+
                     <button type="submit" class="btn btn-jb w-100 py-2 fs-6">
-                        <i class="bi bi-send-check"></i> Xác nhận đặt hàng &amp; Chọn thanh toán
+                        <i class="bi bi-send-check"></i> Đặt món &amp; Xuất hóa đơn VAT
                     </button>
                 </form>
             </div>
@@ -307,10 +333,22 @@
             document.getElementById("pvPromo").textContent = "-" + fmtVnd(p.GiamKhuyenMai);
             document.getElementById("pvMember").textContent = "-" + fmtVnd(p.GiamHangThanhVien);
             document.getElementById("pvRedeem").textContent = "-" + fmtVnd(p.GiamDoiDiem);
+            const pvVat = document.getElementById("pvVat");
+            if (pvVat) pvVat.textContent = "+" + fmtVnd(p.TienThueVAT);
             document.getElementById("pvShip").textContent = fmtVnd(p.PhiGiaoHang);
             document.getElementById("pvTotal").textContent = fmtVnd(p.TongThanhToan);
         } catch (_err) {}
     };
+
+    document.querySelectorAll(".cart-table-pick").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const num = btn.getAttribute("data-table");
+            const inp = document.getElementById("cartTableInput");
+            if (inp && num) inp.value = num;
+            document.querySelectorAll(".cart-table-pick").forEach((b) => b.classList.remove("active", "btn-success", "text-white"));
+            btn.classList.add("active", "btn-success", "text-white");
+        });
+    });
 
     document.getElementById("btnCheckMemberPromo")?.addEventListener("click", refreshPreview);
     document.getElementById("btnApplyPromoCode")?.addEventListener("click", () => {

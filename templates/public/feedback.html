@@ -1,21 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Góp ý &amp; Phản hồi — {{ STORE_NAME }}{% endblock %}
+{% block title %}Đánh giá sao &amp; Phản hồi — {{ STORE_NAME }}{% endblock %}
+{% block extra_css %}
+<style>
+.star-picker {
+    display: inline-flex;
+    gap: 6px;
+    font-size: 2rem;
+    cursor: pointer;
+    user-select: none;
+}
+.star-picker .star-btn {
+    color: #dee2e6;
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+.star-picker .star-btn.active,
+.star-picker .star-btn:hover {
+    color: #ffc107;
+    transform: scale(1.12);
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center">
+<div class="row g-4">
+    <!-- Cột trái: Biểu mẫu gửi đánh giá 1-5 sao & phản hồi -->
     <div class="col-lg-7">
-        <div class="card border-0 shadow-sm rounded-4">
-            <div class="card-header bg-danger text-white fw-bold">
-                <i class="bi bi-chat-heart-fill"></i> Gửi góp ý, đánh giá hoặc khiếu nại
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-danger text-white fw-bold py-3">
+                <i class="bi bi-star-fill text-warning"></i> Đánh giá trải nghiệm (1–5 sao) &amp; Gửi phản hồi
             </div>
             <div class="card-body p-4">
-                <p class="text-muted small">Mọi phản hồi của quý khách đều được ghi nhận tập trung vào hệ thống để Quản lý chi nhánh 156 Nguyễn Huệ, Huế tiếp nhận và xử lý kịp thời.</p>
+                <p class="text-muted small">Chia sẻ đánh giá theo thang sao về chất lượng món ăn, tốc độ phục vụ hoặc gửi góp ý/khiếu nại để chi nhánh 156 Nguyễn Huệ, Huế cải thiện mỗi ngày.</p>
                 <form method="post">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+                    <!-- Bộ chọn thang sao 1..5 tương tác -->
+                    <div class="p-3 rounded-4 bg-warning bg-opacity-10 border border-warning text-center mb-3">
+                        <label class="form-label fw-bold text-danger d-block mb-1">Mức độ hài lòng của bạn (Thang điểm 5 sao)</label>
+                        <input type="hidden" name="so_sao" id="soSaoInput" value="5">
+                        <div class="star-picker" id="starPicker" role="radiogroup" aria-label="Chọn số sao">
+                            {% for s in [1, 2, 3, 4, 5] %}
+                            <i class="bi bi-star-fill star-btn active" data-star="{{ s }}" title="{{ s }} sao"></i>
+                            {% endfor %}
+                        </div>
+                        <div id="starLabel" class="fw-bold text-danger small mt-1">5 / 5 sao — Tuyệt vời, rất hài lòng!</div>
+                    </div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Loại phản hồi</label>
                             <select name="loai_phan_hoi" class="form-select">
-                                {% for t in types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+                                {% for t in types %}
+                                <option value="{{ t }}" {% if t == 'Đánh giá' %}selected{% endif %}>{{ t }}</option>
+                                {% endfor %}
                             </select>
                         </div>
                         <div class="col-md-6">
@@ -32,17 +69,119 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Mã đơn hàng liên quan</label>
-                            <input type="number" name="ma_don_hang" class="form-control" min="1" placeholder="Tùy chọn">
+                            <input type="number" name="ma_don_hang" value="{{ prefill_order }}" class="form-control" min="1" placeholder="Tùy chọn">
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Nội dung phản hồi <span class="text-danger">*</span></label>
-                        <textarea name="noi_dung" class="form-control" rows="4" required placeholder="Mô tả chi tiết trải nghiệm, góp ý hoặc vấn đề đơn hàng của bạn..."></textarea>
+                        <label class="form-label fw-semibold">Nội dung đánh giá / góp ý <span class="text-danger">*</span></label>
+                        <textarea name="noi_dung" class="form-control" rows="4" required placeholder="Gà giòn nóng, giao nhanh, nhân viên thân thiện..."></textarea>
                     </div>
-                    <button type="submit" class="btn btn-jb px-4"><i class="bi bi-send"></i> Gửi phản hồi</button>
+                    <button type="submit" class="btn btn-jb px-4"><i class="bi bi-send"></i> Gửi đánh giá &amp; phản hồi</button>
                 </form>
             </div>
         </div>
     </div>
+
+    <!-- Cột phải: Thống kê điểm trung bình & Đánh giá gần đây -->
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold text-danger mb-3"><i class="bi bi-award-fill text-warning"></i> Điểm hài lòng chi nhánh</h5>
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="text-center px-3 py-2 bg-light rounded-4 border">
+                    <div class="display-5 fw-bold text-danger mb-0">{{ rating_summary.DiemTrungBinh }}</div>
+                    <div class="text-warning small">
+                        {% for i in range(1, 6) %}
+                            <i class="bi {{ 'bi-star-fill' if rating_summary.DiemTrungBinh >= i - 0.25 else 'bi-star' }}"></i>
+                        {% endfor %}
+                    </div>
+                    <div class="small text-muted">{{ rating_summary.TongDanhGia }} lượt đánh giá</div>
+                </div>
+                <div class="flex-grow-1 small">
+                    {% for stars, count, pct in rating_summary.Breakdown %}
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span style="width: 36px;">{{ stars }} <i class="bi bi-star-fill text-warning"></i></span>
+                        <div class="progress flex-grow-1" style="height: 8px;">
+                            <div class="progress-bar bg-warning" style="width: {{ pct }}%"></div>
+                        </div>
+                        <span class="text-muted text-end" style="width: 28px;">{{ count }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-chat-quote text-danger"></i> Đánh giá gần đây từ khách hàng</div>
+            <div class="list-group list-group-flush">
+                {% for rev in recent_reviews %}
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="small">{{ rev.TenKhachHang }}</strong>
+                        <span class="text-warning small">
+                            {% for i in range(1, 6) %}
+                                <i class="bi {{ 'bi-star-fill' if rev.SoSao >= i else 'bi-star text-muted' }}"></i>
+                            {% endfor %}
+                        </span>
+                    </div>
+                    <div class="small">{{ rev.NoiDung }}</div>
+                    <div class="text-muted" style="font-size: 0.75rem;">
+                        {{ rev.ThoiGianTiepNhan|dt }}
+                        {% if rev.MaDonHang %} · Đơn #{{ rev.MaDonHang }}{% endif %}
+                    </div>
+                    {% if rev.KetQuaXuLy %}
+                    <div class="mt-1 p-2 bg-light rounded small text-success">
+                        <i class="bi bi-reply-fill"></i> <strong>Phản hồi từ Jollibee:</strong> {{ rev.KetQuaXuLy }}
+                    </div>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="list-group-item text-center text-muted py-4 small">
+                    Chưa có đánh giá sao nào. Hãy là người đầu tiên đánh giá trải nghiệm của bạn!
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const picker = document.getElementById("starPicker");
+    const input = document.getElementById("soSaoInput");
+    const label = document.getElementById("starLabel");
+    if (!picker || !input || !label) return;
+
+    const labels = {
+        1: "1 / 5 sao — Rất không hài lòng",
+        2: "2 / 5 sao — Chưa hài lòng, cần cải thiện",
+        3: "3 / 5 sao — Bình thường",
+        4: "4 / 5 sao — Hài lòng",
+        5: "5 / 5 sao — Tuyệt vời, rất hài lòng!"
+    };
+
+    function paint(val) {
+        picker.querySelectorAll(".star-btn").forEach((el) => {
+            const s = parseInt(el.getAttribute("data-star") || "0", 10);
+            el.classList.toggle("active", s <= val);
+        });
+        label.textContent = labels[val] || "";
+    }
+
+    picker.querySelectorAll(".star-btn").forEach((el) => {
+        el.addEventListener("click", () => {
+            const val = parseInt(el.getAttribute("data-star") || "5", 10);
+            input.value = String(val);
+            paint(val);
+        });
+        el.addEventListener("mouseenter", () => {
+            paint(parseInt(el.getAttribute("data-star") || "5", 10));
+        });
+    });
+    picker.addEventListener("mouseleave", () => {
+        paint(parseInt(input.value || "5", 10));
+    });
+})();
+</script>
 {% endblock %}

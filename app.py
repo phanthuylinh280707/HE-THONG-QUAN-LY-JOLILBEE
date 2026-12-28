@@ -6,6 +6,8 @@ from flask import Flask, render_template, session
 
 from config import (
     Config,
+    DEFAULT_VAT_RATE,
+    ORDER_STATUS_FLOW,
     ROLE_CASHIER,
     ROLE_DELIVERY,
     ROLE_KITCHEN,
@@ -66,6 +68,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             "STORE_ADDRESS": app.config["STORE_ADDRESS"],
             "STORE_HOURS": app.config["STORE_HOURS"],
             "STORE_HOTLINE": app.config["STORE_HOTLINE"],
+            "STORE_TAX_CODE": app.config["STORE_TAX_CODE"],
+            "DEFAULT_VAT_RATE": DEFAULT_VAT_RATE,
+            "ORDER_STATUS_FLOW": ORDER_STATUS_FLOW,
             "ROLE_MANAGER": ROLE_MANAGER,
             "ROLE_CASHIER": ROLE_CASHIER,
             "ROLE_SERVER": ROLE_SERVER,
