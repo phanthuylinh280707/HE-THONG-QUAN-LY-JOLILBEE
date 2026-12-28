@@ -1,19 +1,323 @@
 {% extends "base.html" %}
-{% block title %}Ca làm việc &amp; Phân công — {{ STORE_NAME }}{% endblock %}
+{% block title %}Thời khóa biểu Ca làm hằng tuần — {{ STORE_NAME }}{% endblock %}
+{% block extra_css %}
+<style>
+.timetable-cell {
+    min-width: 175px;
+    vertical-align: top !important;
+    background: #fff;
+}
+.timetable-cell.today-col {
+    background: #fffdf5;
+}
+.shift-chip {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+    background: #f9fafb;
+    font-size: 0.78rem;
+}
+.shift-chip.chip-lead {
+    border-color: #ffc107;
+    background: #fff9e6;
+}
+.shift-chip.chip-sub {
+    border-color: #0dcaf0;
+    background: #ecfeff;
+}
+.shift-chip.chip-leave {
+    border-color: #f5c2c7;
+    background: #fff5f5;
+    opacity: 0.88;
+}
+.shift-chip.chip-leave .emp-name {
+    text-decoration: line-through;
+    color: #b02a37;
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="fw-bold mb-0"><i class="bi bi-calendar2-week text-danger"></i> Ca làm việc &amp; Phân công ca</h2>
-    <a href="{{ url_for('admin.handovers') }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-cash-stack"></i> Bàn giao &amp; Đối soát ca</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-calendar2-week-fill text-danger"></i> Thời khóa biểu Ca làm việc hằng tuần</h2>
+        <div class="text-muted small">
+            Quản lý lịch trực Thứ 2 – Chủ nhật · Đủ nhân sự thay ca đúng chức vụ · Sửa nhanh khi có nhân viên xin nghỉ · Xuất Excel tự động.
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('admin.export_shifts_excel', week_start=week.week_start) }}" class="btn btn-success btn-sm fw-semibold">
+            <i class="bi bi-file-earmark-excel-fill"></i> Xuất Excel lịch tuần (.xlsx)
+        </a>
+        <a href="{{ url_for('admin.handovers') }}" class="btn btn-jb btn-sm fw-semibold">
+            <i class="bi bi-cash-stack"></i> Bàn giao &amp; Chuyển ca
+        </a>
+    </div>
 </div>
 
+<!-- Khối hiển thị Ca hiện tại & Tự động chuyển sang Ca kế tiếp -->
+{% if live_overview and live_overview.current_shift %}
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-light">
+    <div class="row g-3 align-items-center small">
+        <div class="col-md-5">
+            <div class="fw-bold text-danger mb-1">
+                <i class="bi bi-broadcast text-success"></i> CA ĐANG HOẠT ĐỘNG HÔM NAY ({{ live_overview.today|d }})
+            </div>
+            <div class="fs-6 fw-bold">
+                {{ live_overview.current_shift.TenCa }} ({{ live_overview.current_shift.GioBatDau|dt('%H:%M') }} – {{ live_overview.current_shift.GioKetThuc|dt('%H:%M') }})
+            </div>
+            <div class="mt-1">
+                {% for m in live_overview.current_team if m.TrangThaiCa != 'Xin nghỉ' %}
+                    <span class="badge bg-white text-dark border me-1 mb-1">
+                        {% if m.LaTruongCa %}★ {% endif %}{{ m.HoTen }} ({{ m.TenChucVu }})
+                    </span>
+                {% else %}
+                    <span class="text-muted">Chưa có nhân viên được xếp cho ca hiện tại — bấm <strong>Tự động xếp lịch tuần</strong> bên dưới!</span>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="col-md-2 text-center d-none d-md-block">
+            <i class="bi bi-arrow-right-circle-fill fs-2 text-danger"></i>
+            <div class="text-muted" style="font-size:0.72rem;">Hết ca tự chuyển</div>
+        </div>
+        <div class="col-md-5">
+            <div class="fw-bold text-primary mb-1"><i class="bi bi-calendar-event"></i> CA KẾ TIẾP TỰ ĐỘNG NHẬN BÀN GIAO</div>
+            {% if live_overview.next_slot %}
+                <div class="fs-6 fw-bold">
+                    {{ live_overview.next_slot.TenCa }} — {{ live_overview.next_slot.NgayLam|d }}
+                    ({{ live_overview.next_slot.GioBatDau|dt('%H:%M') }} – {{ live_overview.next_slot.GioKetThuc|dt('%H:%M') }})
+                </div>
+                {% if live_overview.next_slot.Receiver %}
+                    <div class="text-success fw-semibold mt-1">
+                        Người nhận bàn giao ca sau: {{ live_overview.next_slot.Receiver.HoTen }} ({{ live_overview.next_slot.Receiver.TenChucVu }})
+                    </div>
+                {% else %}
+                    <div class="text-muted mt-1">Chưa xếp nhân sự cho ca kế tiếp.</div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Thanh điều hướng tuần & Nút tự động xếp lịch -->
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="btn-group btn-group-sm">
+            <a href="{{ url_for('admin.shifts', week_start=week.prev_week) }}" class="btn btn-outline-secondary">
+                <i class="bi bi-chevron-left"></i> Tuần trước
+            </a>
+            <a href="{{ url_for('admin.shifts', week_start=week.this_week) }}" class="btn btn-outline-danger fw-semibold">
+                Tuần này ({{ week.monday|d }} – {{ week.sunday|d }})
+            </a>
+            <a href="{{ url_for('admin.shifts', week_start=week.next_week) }}" class="btn btn-outline-secondary">
+                Tuần sau <i class="bi bi-chevron-right"></i>
+            </a>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="small text-muted">
+                Nhân sự sẵn sàng: <strong>{{ employees|length }}</strong> người
+            </span>
+            <form method="post" action="{{ url_for('admin.generate_week_shifts') }}" class="d-inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                <button type="submit" class="btn btn-jb btn-sm fw-semibold">
+                    <i class="bi bi-magic"></i> Tự động xếp lịch cả tuần (luân phiên đủ 6 bộ phận)
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MA TRẬN THỜI KHÓA BIỂU HẰNG TUẦN (Thứ 2 -> Chủ nhật) -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold"><i class="bi bi-table text-danger"></i> Thời khóa biểu chi tiết tuần {{ week.monday|d }} – {{ week.sunday|d }}</span>
+        <div class="small">
+            <span class="badge bg-warning text-dark">★ Trưởng ca</span>
+            <span class="badge bg-info text-dark">Trực thay</span>
+            <span class="badge bg-danger">Xin nghỉ</span>
+            <span class="text-muted ms-1">· Bấm biểu tượng <i class="bi bi-pencil-square"></i> để báo nghỉ &amp; chọn người trực thay</span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light text-center">
+                <tr>
+                    <th style="width: 135px;">Ca làm việc</th>
+                    {% for d in week.days %}
+                    <th class="{{ 'table-warning text-danger' if d.is_today else '' }}">
+                        <div class="fw-bold">{{ d.weekday_vi }}</div>
+                        <div class="small">{{ d.label_short }}{% if d.is_today %} · Hôm nay{% endif %}</div>
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for ca in shifts %}
+                <tr>
+                    <td class="bg-light text-center">
+                        <div class="fw-bold text-danger">{{ ca.TenCa }}</div>
+                        <div class="small text-muted">{{ ca.GioBatDau|dt('%H:%M') }} – {{ ca.GioKetThuc|dt('%H:%M') }}</div>
+                    </td>
+                    {% for d in week.days %}
+                    {% set items = grid.get(ca.MaCa, {}).get(d.iso, []) %}
+                    <td class="timetable-cell {{ 'today-col' if d.is_today else '' }}">
+                        {% for item in items %}
+                        {% set chip_cls = 'chip-leave' if item.TrangThaiCa == 'Xin nghỉ' else ('chip-sub' if item.TrangThaiCa == 'Trực thay' else ('chip-lead' if item.LaTruongCa else '')) %}
+                        <div class="shift-chip {{ chip_cls }}">
+                            <div class="d-flex justify-content-between align-items-start gap-1">
+                                <div>
+                                    <span class="fw-bold emp-name">{{ item.HoTen }}</span>
+                                    {% if item.LaTruongCa and item.TrangThaiCa != 'Xin nghỉ' %}
+                                        <span class="badge bg-warning text-dark" style="font-size:0.65rem;">★</span>
+                                    {% endif %}
+                                    <div class="text-muted" style="font-size:0.7rem;">{{ item.TenChucVu }}</div>
+                                </div>
+                                {% if not item.MaBanGiao %}
+                                <button type="button"
+                                        class="btn btn-link btn-sm p-0 text-secondary open-leave-modal"
+                                        title="Sửa ca / Báo xin nghỉ & chọn người thay"
+                                        data-pc-id="{{ item.MaPhanCong }}"
+                                        data-emp-name="{{ item.HoTen }}"
+                                        data-emp-role="{{ item.TenChucVu }}"
+                                        data-emp-id="{{ item.MaNhanVien }}"
+                                        data-shift-label="{{ ca.TenCa }} ({{ d.weekday_vi }} {{ d.label_short }})"
+                                        data-status="{{ item.TrangThaiCa }}"
+                                        data-note="{{ item.GhiChu or '' }}">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                {% else %}
+                                <span class="badge bg-success" style="font-size:0.65rem;" title="Đã bàn giao ca #{{ item.MaBanGiao }}">BG#{{ item.MaBanGiao }}</span>
+                                {% endif %}
+                            </div>
+                            {% if item.TrangThaiCa == 'Xin nghỉ' %}
+                                <div class="text-danger mt-1" style="font-size:0.7rem;">
+                                    <strong>Xin nghỉ:</strong> {{ item.GhiChu or 'Nghỉ phép' }}
+                                    {% if item.TenNguoiThayThe %}
+                                        <div class="text-primary">→ Thay: <strong>{{ item.TenNguoiThayThe }}</strong></div>
+                                    {% endif %}
+                                </div>
+                            {% elif item.TrangThaiCa == 'Trực thay' %}
+                                <div class="text-info-emphasis mt-1" style="font-size:0.7rem;">
+                                    <i class="bi bi-arrow-left-right"></i> {{ item.GhiChu or 'Trực thay' }}
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <div class="text-center text-muted small py-3">—</div>
+                        {% endfor %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Tổng hợp số ca nhân sự & Nhật ký xin nghỉ / thay ca -->
 <div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-people-fill text-danger"></i> Tổng hợp phân bổ ca làm trong tuần ({{ staff_summary|length }} nhân viên)</div>
+            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light sticky-top">
+                        <tr><th>Nhân viên</th><th>Chức vụ</th><th class="text-center">Đi làm</th><th class="text-center">Trực thay</th><th class="text-center">Xin nghỉ</th><th class="text-center">Tổng thực tế</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for s in staff_summary %}
+                        <tr>
+                            <td class="fw-semibold">{{ s.HoTen }}</td>
+                            <td class="text-muted">{{ s.TenChucVu }}</td>
+                            <td class="text-center">{{ s.DiLam }}</td>
+                            <td class="text-center text-primary fw-semibold">{{ s.TrucThay }}</td>
+                            <td class="text-center text-danger fw-semibold">{{ s.XinNghi }}</td>
+                            <td class="text-center fw-bold text-success">{{ s.ThucTe }} ca</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6" class="text-center text-muted py-3">Chưa có phân công trong tuần này.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white fw-bold"><i class="bi bi-person-x text-danger"></i> Danh sách Xin nghỉ &amp; Người trực thay trong tuần ({{ leave_records|length }})</div>
+            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light sticky-top"><tr><th>Ngày / Ca</th><th>Người xin nghỉ</th><th>Người trực thay</th></tr></thead>
+                    <tbody>
+                        {% for lv in leave_records %}
+                        <tr class="table-danger">
+                            <td>{{ lv.NgayLam|d }}<div class="text-muted">{{ lv.TenCa }}</div></td>
+                            <td>
+                                <strong>{{ lv.HoTen }}</strong> ({{ lv.TenChucVu }})
+                                <div class="text-muted">{{ lv.GhiChu or 'Xin nghỉ phép' }}</div>
+                            </td>
+                            <td class="fw-semibold text-primary">{{ lv.TenNguoiThayThe or 'Chưa chọn người thay' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-success py-4">Tuần này chưa có nhân viên nào xin nghỉ.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Xếp ca thủ công & Thêm khung ca mới -->
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-header bg-danger text-white fw-bold"><i class="bi bi-person-plus"></i> Xếp thêm / Tăng cường nhân viên vào ca</div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('admin.assign_shift') }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Nhân viên *</label>
+                        <select name="ma_nhan_vien" class="form-select form-select-sm">
+                            {% for e in employees %}<option value="{{ e.MaNhanVien }}">{{ e.HoTen }} ({{ e.TenChucVu }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Ca làm *</label>
+                        <select name="ma_ca" class="form-select form-select-sm">{% for c in shifts %}<option value="{{ c.MaCa }}">{{ c.TenCa }}</option>{% endfor %}</select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Ngày làm *</label>
+                        <input type="date" name="ngay_lam" value="{{ week.days[0].iso }}" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-6">
+                        <input type="text" name="ghi_chu" class="form-control form-control-sm" placeholder="Ghi chú tăng cường (VD: Tăng cường cuối tuần)">
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="la_truong_ca" value="1" id="leadShift">
+                            <label class="form-check-label small" for="leadShift">Trưởng ca</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3 text-end"><button class="btn btn-jb btn-sm w-100" type="submit">Xếp vào lịch</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm rounded-4 h-100">
-            <div class="card-header bg-white fw-bold">Danh mục ca làm việc (CA_LAMVIEC)</div>
+            <div class="card-header bg-white fw-bold">Danh mục khung giờ ca làm (CA_LAMVIEC)</div>
             <div class="card-body">
-                <ul class="list-group mb-3">
+                <ul class="list-group list-group-flush mb-3 small">
                     {% for c in shifts %}
-                    <li class="list-group-item d-flex justify-content-between">
+                    <li class="list-group-item px-0 d-flex justify-content-between">
                         <strong>{{ c.TenCa }}</strong>
                         <span>{{ c.GioBatDau|dt('%H:%M') }} – {{ c.GioKetThuc|dt('%H:%M') }}</span>
                     </li>
@@ -21,7 +325,7 @@
                 </ul>
                 <form method="post" class="row g-2">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <div class="col-12"><input type="text" name="ten_ca" class="form-control form-control-sm" placeholder="Tên ca mới *" required></div>
+                    <div class="col-12"><input type="text" name="ten_ca" class="form-control form-control-sm" placeholder="Thêm khung ca mới (VD: Ca tối tăng cường)" required></div>
                     <div class="col-5"><input type="time" name="gio_bat_dau" class="form-control form-control-sm" required></div>
                     <div class="col-5"><input type="time" name="gio_ket_thuc" class="form-control form-control-sm" required></div>
                     <div class="col-2"><button class="btn btn-outline-danger btn-sm w-100" type="submit">+</button></div>
@@ -29,59 +333,96 @@
             </div>
         </div>
     </div>
+</div>
 
-    <div class="col-lg-7">
-        <div class="card border-0 shadow-sm rounded-4 h-100">
-            <div class="card-header bg-danger text-white fw-bold">Phân công nhân viên vào ca (PHANCONG_CA)</div>
-            <div class="card-body">
-                <form method="post" action="{{ url_for('admin.assign_shift') }}" class="row g-2 align-items-end">
+<!-- Modal Quản lý sửa lịch khi nhân viên Xin nghỉ & Chọn người trực thay -->
+<div class="modal fade" id="leaveModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right"></i> Điều chỉnh ca / Báo xin nghỉ &amp; Thay ca</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="p-2 px-3 bg-light rounded-3 small mb-3">
+                    <div>Nhân viên: <strong id="lmEmpName"></strong> (<span id="lmEmpRole" class="text-danger fw-semibold"></span>)</div>
+                    <div>Ca trực: <strong id="lmShiftLabel"></strong></div>
+                </div>
+
+                <form method="post" id="lmLeaveForm">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <div class="col-md-5">
-                        <label class="form-label small">Nhân viên *</label>
-                        <select name="ma_nhan_vien" class="form-select">
-                            {% for e in employees %}<option value="{{ e.MaNhanVien }}">{{ e.HoTen }} ({{ e.TenChucVu }})</option>{% endfor %}
+                    <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Lý do nhân viên xin nghỉ *</label>
+                        <input type="text" name="ly_do_nghi" id="lmReason" class="form-control form-control-sm" value="Xin nghỉ phép đột xuất" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Chọn nhân viên trực thay (ưu tiên cùng chức vụ để đúng quy trình)</label>
+                        <select name="ma_nv_thay_the" id="lmSubSelect" class="form-select form-select-sm">
+                            <option value="">-- Chỉ đánh dấu nghỉ, xếp người thay sau --</option>
+                            {% for e in employees %}
+                            <option value="{{ e.MaNhanVien }}" data-role="{{ e.TenChucVu }}">{{ e.HoTen }} — {{ e.TenChucVu }}</option>
+                            {% endfor %}
                         </select>
+                        <div class="form-text">Hệ thống tự động giữ vai trò Trưởng ca (nếu có) cho người trực thay để ca làm không bị ảnh hưởng.</div>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">Ca làm *</label>
-                        <select name="ma_ca" class="form-select">{% for c in shifts %}<option value="{{ c.MaCa }}">{{ c.TenCa }}</option>{% endfor %}</select>
-                    </div>
-                    <div class="col-md-4"><label class="form-label small">Ngày làm *</label><input type="date" name="ngay_lam" class="form-control" required></div>
-                    <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="la_truong_ca" value="1" id="leadShift"><label class="form-check-label small" for="leadShift">Phân công làm Trưởng ca (chịu trách nhiệm đối soát)</label></div></div>
-                    <div class="col-md-6 text-end"><button class="btn btn-jb" type="submit">Xếp lịch ca</button></div>
+                    <button type="submit" class="btn btn-jb w-100 fw-semibold mb-2">
+                        <i class="bi bi-check2-circle"></i> Lưu Xin nghỉ &amp; Phân công người trực thay
+                    </button>
                 </form>
+
+                <div class="d-flex gap-2 border-top pt-2 mt-2">
+                    <form method="post" id="lmRestoreForm" class="flex-fill">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                        <button type="submit" class="btn btn-outline-success btn-sm w-100">Khôi phục Đi làm</button>
+                    </form>
+                    <form method="post" id="lmDeleteForm" class="flex-fill" onsubmit="return confirm('Xóa hẳn lượt phân công này?')">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm w-100">Xóa lượt phân công</button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
 
-<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-bold">Lịch phân công ca</span>
-        <form method="get" class="d-flex gap-2">
-            <input type="date" name="ngay" value="{{ ngay_filter }}" class="form-control form-control-sm">
-            <button class="btn btn-outline-danger btn-sm" type="submit">Lọc ngày</button>
-            <a href="{{ url_for('admin.shifts') }}" class="btn btn-outline-secondary btn-sm">Tất cả</a>
-        </form>
-    </div>
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Ngày</th><th>Ca làm</th><th>Nhân viên</th><th>Chức vụ</th><th>Vai trò ca</th><th>Bàn giao</th></tr></thead>
-            <tbody>
-                {% for a in assignments %}
-                <tr>
-                    <td class="fw-semibold">{{ a.NgayLam|d }}</td>
-                    <td>{{ a.TenCa }}</td>
-                    <td>{{ a.HoTen }}</td>
-                    <td class="small text-muted">{{ a.TenChucVu }}</td>
-                    <td>{% if a.LaTruongCa %}<span class="badge bg-warning text-dark">Trưởng ca</span>{% else %}Thành viên{% endif %}</td>
-                    <td>{% if a.MaBanGiao %}<span class="badge bg-success">Đã bàn giao #{{ a.MaBanGiao }}</span>{% else %}<span class="badge bg-light text-dark border">Chưa bàn giao</span>{% endif %}</td>
-                </tr>
-                {% else %}
-                <tr><td colspan="6" class="text-center text-muted py-4">Chưa có lịch phân công nào.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
+{% block extra_js %}
+<script>
+document.querySelectorAll(".open-leave-modal").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const pcId = btn.getAttribute("data-pc-id");
+        const empName = btn.getAttribute("data-emp-name") || "";
+        const empRole = btn.getAttribute("data-emp-role") || "";
+        const empId = btn.getAttribute("data-emp-id") || "";
+        const shiftLabel = btn.getAttribute("data-shift-label") || "";
+        const note = btn.getAttribute("data-note") || "";
+
+        document.getElementById("lmEmpName").textContent = empName;
+        document.getElementById("lmEmpRole").textContent = empRole;
+        document.getElementById("lmShiftLabel").textContent = shiftLabel;
+        document.getElementById("lmReason").value = note || "Xin nghỉ phép";
+
+        document.getElementById("lmLeaveForm").action = `/admin/shifts/${pcId}/leave`;
+        document.getElementById("lmRestoreForm").action = `/admin/shifts/${pcId}/restore`;
+        document.getElementById("lmDeleteForm").action = `/admin/shifts/${pcId}/delete`;
+
+        // Sắp xếp nổi bật nhân viên cùng chức vụ lên đầu và ẩn chính người xin nghỉ
+        const sel = document.getElementById("lmSubSelect");
+        Array.from(sel.options).forEach((opt) => {
+            if (!opt.value) return;
+            opt.disabled = (opt.value === empId);
+            const sameRole = opt.getAttribute("data-role") === empRole;
+            const raw = opt.textContent.replace(/^★ \[Cùng bộ phận\] /, "");
+            opt.textContent = sameRole ? `★ [Cùng bộ phận] ${raw}` : raw;
+        });
+        sel.value = "";
+
+        const modal = new bootstrap.Modal(document.getElementById("leaveModal"));
+        modal.show();
+    });
+});
+</script>
 {% endblock %}

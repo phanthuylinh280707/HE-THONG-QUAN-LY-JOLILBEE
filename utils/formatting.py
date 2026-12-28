@@ -93,6 +93,9 @@ STATUS_BADGES: dict[str, str] = {
     "Đã giữ phòng VIP": "primary",
     "Đang tổ chức": "info text-dark",
     "Hoàn tất tiệc": "success",
+    "Đi làm": "success",
+    "Trực thay": "info text-dark",
+    "Xin nghỉ": "danger",
 }
 
 

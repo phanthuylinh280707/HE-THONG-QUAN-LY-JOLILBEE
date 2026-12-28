@@ -1,55 +1,284 @@
 {% extends "base.html" %}
-{% block title %}Bàn giao &amp; Đối soát ca — {{ STORE_NAME }}{% endblock %}
+{% block title %}Bàn giao &amp; Chuyển ca tự động — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<h2 class="fw-bold mb-3"><i class="bi bi-cash-stack text-danger"></i> Biên bản Bàn giao &amp; Đối soát cuối ca</h2>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-cash-stack text-danger"></i> Bàn giao Ca &amp; Chuyển giao tự động</h2>
+        <div class="text-muted small">
+            Đối soát tiền quỹ cuối ca rõ ràng cho Quản lý &amp; Thu ngân · Hết ca này hệ thống tự động nhận diện lịch &amp; người nhận bàn giao của ca kế tiếp.
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        {% if current_user.TenChucVu == ROLE_MANAGER %}
+        <a href="{{ url_for('admin.shifts') }}" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-calendar2-week"></i> Thời khóa biểu ca tuần
+        </a>
+        {% endif %}
+        <button onclick="window.print()" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer"></i> In sổ bàn giao</button>
+    </div>
+</div>
 
-<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+<!-- PHẦN 1: TRẠNG THÁI CHUYỂN CA TRỰC TIẾP (Hết ca này -> Tự động đến ca kế tiếp) -->
+{% if live_overview and live_overview.current_shift %}
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-arrow-left-right text-warning"></i> Theo dõi chuyển ca trực tiếp hôm nay ({{ live_overview.today|d }})</span>
+        <span class="badge bg-warning text-dark">Tự động liên kết Thời khóa biểu tuần</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 align-items-stretch">
+            <div class="col-md-5">
+                <div class="p-3 rounded-4 border border-danger bg-light h-100">
+                    <span class="badge bg-danger mb-2">CA HIỆN TẠI ĐANG TRỰC</span>
+                    <h5 class="fw-bold mb-1">{{ live_overview.current_shift.TenCa }}</h5>
+                    <div class="small text-muted mb-2">
+                        Khung giờ: <strong>{{ live_overview.current_shift.GioBatDau|dt('%H:%M') }} – {{ live_overview.current_shift.GioKetThuc|dt('%H:%M') }}</strong>
+                    </div>
+                    {% if live_overview.current_rev %}
+                    <div class="p-2 bg-white rounded-3 border small mb-2">
+                        <div>Số hóa đơn trong ca: <strong>{{ live_overview.current_rev.SoHoaDon }}</strong></div>
+                        <div>Tổng thu hệ thống: <strong class="text-danger">{{ live_overview.current_rev.TongThuHeThong|vnd }}</strong></div>
+                        <div class="text-muted">Tiền mặt: {{ live_overview.current_rev.ThuTienMat|vnd }} · QR/Thẻ/Ví: {{ live_overview.current_rev.ThuKhongTienMat|vnd }}</div>
+                    </div>
+                    {% endif %}
+                    <div class="small">
+                        <strong>Đội hình đang trực:</strong><br>
+                        {% for m in live_overview.current_team if m.TrangThaiCa != 'Xin nghỉ' %}
+                            <span class="badge bg-white text-dark border mt-1">{% if m.LaTruongCa %}★ {% endif %}{{ m.HoTen }} ({{ m.TenChucVu }})</span>
+                        {% else %}
+                            <span class="text-muted">Chưa có lịch trực hôm nay.</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-2 d-flex flex-column justify-content-center align-items-center text-center py-2">
+                <i class="bi bi-arrow-right-circle-fill display-6 text-danger"></i>
+                <div class="small fw-bold text-danger mt-1">Hết ca tự động chuyển sang</div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="p-3 rounded-4 border border-success bg-success bg-opacity-10 h-100">
+                    <span class="badge bg-success mb-2">CA KẾ TIẾP SẼ NHẬN BÀN GIAO</span>
+                    {% if live_overview.next_slot %}
+                        <h5 class="fw-bold mb-1">{{ live_overview.next_slot.TenCa }} — {{ live_overview.next_slot.NgayLam|d }}</h5>
+                        <div class="small text-muted mb-2">
+                            Khung giờ: <strong>{{ live_overview.next_slot.GioBatDau|dt('%H:%M') }} – {{ live_overview.next_slot.GioKetThuc|dt('%H:%M') }}</strong>
+                        </div>
+                        {% if live_overview.next_slot.Receiver %}
+                            <div class="p-2 bg-white rounded-3 border border-success small mb-2">
+                                <div class="text-success fw-bold"><i class="bi bi-person-check-fill"></i> Người nhận bàn giao mặc định:</div>
+                                <div class="fs-6 fw-bold">{{ live_overview.next_slot.Receiver.HoTen }} ({{ live_overview.next_slot.Receiver.TenChucVu }})</div>
+                            </div>
+                        {% endif %}
+                        <div class="small">
+                            <strong>Đội hình ca kế tiếp:</strong><br>
+                            {% for m in live_overview.next_slot.Team %}
+                                <span class="badge bg-white text-dark border mt-1">{% if m.LaTruongCa %}★ {% endif %}{{ m.HoTen }} ({{ m.TenChucVu }})</span>
+                            {% else %}
+                                <span class="text-muted">Chưa xếp lịch cho ca kế tiếp.</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- PHẦN 2: BIỂU MẪU LẬP BIÊN BẢN BÀN GIAO CA 3 BƯỚC DỄ HIỂU -->
+<form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4 no-print" id="handoverForm">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-    <h5 class="fw-bold text-danger mb-3">Lập biên bản bàn giao ca (BANGIAO_CA)</h5>
-    <div class="row g-2">
-        <div class="col-md-4">
-            <label class="form-label small">Ca phân công chưa bàn giao *</label>
-            <select name="ma_phan_cong" class="form-select" required>
+    <input type="hidden" name="ma_pc_ke_tiep" id="hoNextPcId" value="">
+    <h5 class="fw-bold text-danger mb-3"><i class="bi bi-clipboard2-check-fill"></i> Lập Biên bản Bàn giao &amp; Đối soát cuối ca (3 bước đơn giản)</h5>
+
+    {% if not open_assignments %}
+        <div class="alert alert-info mb-0 small">
+            Hiện không có ca Trưởng ca / Thu ngân nào chưa bàn giao. Quản lý có thể vào <a href="{{ url_for('admin.shifts') }}" class="fw-bold">Thời khóa biểu ca tuần</a> để tự động xếp lịch tuần mới!
+        </div>
+    {% else %}
+    <div class="row g-3">
+        <!-- Bước 1 -->
+        <div class="col-md-6">
+            <label class="form-label small fw-bold"><span class="badge bg-danger me-1">Bước 1</span> Chọn ca kết thúc cần bàn giao *</label>
+            <select name="ma_phan_cong" id="hoShiftSelect" class="form-select" required>
                 {% for pc in open_assignments %}
-                <option value="{{ pc.MaPhanCong }}">#{{ pc.MaPhanCong }} — {{ pc.NgayLam|d }} · {{ pc.TenCa }} ({{ pc.HoTen }})</option>
+                <option value="{{ pc.MaPhanCong }}"
+                        data-next-emp="{{ pc.NextSlot.Receiver.MaNhanVien if pc.NextSlot and pc.NextSlot.Receiver else '' }}"
+                        data-next-pc="{{ pc.NextSlot.Receiver.MaPhanCong if pc.NextSlot and pc.NextSlot.Receiver else '' }}"
+                        data-next-label="{{ (pc.NextSlot.TenCa ~ ' (' ~ (pc.NextSlot.NgayLam|d) ~ ') — ' ~ pc.NextSlot.Receiver.HoTen) if pc.NextSlot and pc.NextSlot.Receiver else 'Chưa có lịch ca kế tiếp' }}"
+                        data-auto-total="{{ pc.AutoRev.TongThuHeThong }}"
+                        data-auto-cash="{{ pc.AutoRev.ThuTienMat }}"
+                        data-auto-noncash="{{ pc.AutoRev.ThuKhongTienMat }}"
+                        data-auto-count="{{ pc.AutoRev.SoHoaDon }}">
+                    {{ pc.NgayLam|d }} · {{ pc.TenCa }} — {{ pc.HoTen }} ({{ pc.TenChucVu }}{% if pc.LaTruongCa %} ★{% endif %})
+                </option>
                 {% endfor %}
             </select>
+            <div class="small text-primary mt-1" id="hoNextHint"></div>
+        </div>
+
+        <!-- Bước 2 -->
+        <div class="col-md-6">
+            <label class="form-label small fw-bold"><span class="badge bg-danger me-1">Bước 2</span> Người nhận bàn giao (tự động chọn từ ca kế tiếp) *</label>
+            <select name="ma_nv_nhan" id="hoReceiverSelect" class="form-select" required>
+                {% for e in employees %}
+                <option value="{{ e.MaNhanVien }}">{{ e.HoTen }} ({{ e.TenChucVu }})</option>
+                {% endfor %}
+            </select>
+            <div class="small text-muted mt-1" id="hoAutoRevHint"></div>
+        </div>
+
+        <!-- Bước 3: Kiểm đếm & Đối soát tự động -->
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Tiền quỹ lẻ đầu ca (đ)</label>
+            <input type="number" name="tien_dau_ca" id="hoFloatCash" value="1000000" min="0" class="form-control">
+            <div class="form-text">Tiền lẻ giữ lại tại két cho ca sau.</div>
         </div>
         <div class="col-md-3">
-            <label class="form-label small">Nhân viên nhận bàn giao *</label>
-            <select name="ma_nv_nhan" class="form-select" required>
-                {% for e in employees %}<option value="{{ e.MaNhanVien }}">{{ e.HoTen }} ({{ e.TenChucVu }})</option>{% endfor %}
-            </select>
+            <label class="form-label small fw-bold">Tổng thu hệ thống trong ca (đ) *</label>
+            <input type="number" name="tong_thu_he_thong" id="hoSysTotal" value="0" min="0" class="form-control fw-bold text-primary" required>
+            <div class="form-text">Tự điền theo hóa đơn trong ca (có thể sửa).</div>
         </div>
-        <div class="col-md-2"><label class="form-label small">Tổng thu hệ thống (đ) *</label><input type="number" name="tong_thu_he_thong" class="form-control" min="0" required></div>
-        <div class="col-md-3"><label class="form-label small">Tiền mặt thực tế (đ) *</label><input type="number" name="tien_mat_thuc_te" class="form-control" min="0" required></div>
-        <div class="col-md-10"><input type="text" name="ghi_chu" class="form-control" placeholder="Giải trình chênh lệch tiền mặt / ghi chú bàn giao (nếu có)"></div>
-        <div class="col-md-2"><button class="btn btn-jb w-100" type="submit">Lập biên bản</button></div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Tiền thực tế kiểm đếm cuối ca (đ) *</label>
+            <input type="number" name="tien_mat_thuc_te" id="hoActualCash" value="0" min="0" class="form-control fw-bold text-danger" required>
+            <div class="form-text">Số tiền thực kiểm đếm bàn giao.</div>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">Kết quả đối soát tự động</label>
+            <div id="hoDiffBox" class="p-2 rounded-3 border bg-success bg-opacity-10 text-success fw-bold text-center">
+                Khớp sổ 100% (0 đ)
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            <label class="form-label small fw-semibold">Ghi chú bàn giao / Giải trình chênh lệch (bắt buộc nếu thừa hoặc thiếu quỹ)</label>
+            <input type="text" name="ghi_chu" id="hoNote" class="form-control" placeholder="VD: Đã bàn giao đủ quỹ đầu ca, chìa khóa tủ, hóa đơn QR và tình trạng đơn tồn...">
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button type="submit" class="btn btn-jb w-100 fw-bold py-2">
+                <i class="bi bi-check2-circle"></i> Chốt ca &amp; Chuyển ca sau
+            </button>
+        </div>
     </div>
+    {% endif %}
 </form>
 
+<!-- PHẦN 3: SỔ LỊCH SỬ BIÊN BẢN BÀN GIAO CA -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-journal-check text-danger"></i> Sổ theo dõi Biên bản Bàn giao ca ({{ handovers|length }})</span>
+        <span class="small text-muted">Hiển thị rõ chênh lệch quỹ &amp; ca kế tiếp đã tiếp nhận</span>
+    </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 small">
             <thead class="table-light">
-                <tr><th>Mã BG</th><th>Ngày / Ca</th><th>Người giao → Người nhận</th><th>Thời gian</th><th class="text-end">Thu hệ thống</th><th class="text-end">Tiền mặt thực tế</th><th>Ghi chú</th></tr>
+                <tr>
+                    <th>Mã BG</th>
+                    <th>Ca giao → Ca nhận kế tiếp</th>
+                    <th>Người giao → Người nhận</th>
+                    <th class="text-end">Quỹ đầu ca</th>
+                    <th class="text-end">Thu hệ thống</th>
+                    <th class="text-end">Thực tế đếm</th>
+                    <th class="text-end">Chênh lệch</th>
+                    <th>Ghi chú / Giải trình</th>
+                </tr>
             </thead>
             <tbody>
                 {% for bg in handovers %}
-                <tr>
-                    <td class="fw-bold">#{{ bg.MaBanGiao }}</td>
-                    <td>{{ bg.NgayLam|d }} · {{ bg.TenCa }}</td>
-                    <td>{{ bg.NguoiGiao }} → <strong>{{ bg.NguoiNhan }}</strong></td>
-                    <td class="small">{{ bg.ThoiGianBanGiao|dt }}</td>
+                <tr class="{{ 'table-danger' if bg.ChenhLech < 0 else ('table-warning' if bg.ChenhLech > 0 else '') }}">
+                    <td class="fw-bold text-danger">#{{ bg.MaBanGiao }}<div class="text-muted">{{ bg.ThoiGianBanGiao|dt }}</div></td>
+                    <td>
+                        <div class="fw-semibold">{{ bg.NgayLam|d }} · {{ bg.TenCa }}</div>
+                        {% if bg.TenCaKeTiep %}
+                            <div class="text-success"><i class="bi bi-arrow-return-right"></i> Chuyển: {{ bg.NgayKeTiep|d }} · {{ bg.TenCaKeTiep }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ bg.NguoiGiao }} <span class="text-muted">({{ bg.ChucVuGiao }})</span><br>
+                        → <strong class="text-primary">{{ bg.NguoiNhan }}</strong> <span class="text-muted">({{ bg.ChucVuNhan }})</span>
+                    </td>
+                    <td class="text-end">{{ bg.TienDauCa|vnd }}</td>
                     <td class="text-end fw-semibold">{{ bg.TongThuHeThong|vnd }}</td>
-                    <td class="text-end text-danger fw-bold">{{ bg.TienMatThucTe|vnd }}</td>
-                    <td class="small text-muted">{{ bg.GhiChu or '—' }}</td>
+                    <td class="text-end fw-bold">{{ bg.TienMatThucTe|vnd }}</td>
+                    <td class="text-end">
+                        {% if bg.ChenhLech == 0 %}
+                            <span class="badge bg-success">Khớp 0 đ</span>
+                        {% elif bg.ChenhLech > 0 %}
+                            <span class="badge bg-info text-dark">Thừa +{{ bg.ChenhLech|vnd }}</span>
+                        {% else %}
+                            <span class="badge bg-danger">Thiếu {{ bg.ChenhLech|vnd }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-muted">{{ bg.GhiChu or '—' }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="7" class="text-center text-muted py-4">Chưa có biên bản bàn giao ca nào.</td></tr>
+                <tr><td colspan="8" class="text-center text-muted py-4">Chưa có biên bản bàn giao ca nào.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const selShift = document.getElementById("hoShiftSelect");
+    const selRecv = document.getElementById("hoReceiverSelect");
+    const nextPcInput = document.getElementById("hoNextPcId");
+    const nextHint = document.getElementById("hoNextHint");
+    const revHint = document.getElementById("hoAutoRevHint");
+    const sysInp = document.getElementById("hoSysTotal");
+    const actInp = document.getElementById("hoActualCash");
+    const diffBox = document.getElementById("hoDiffBox");
+    if (!selShift) return;
+
+    const fmt = (n) => Math.round(n || 0).toLocaleString("vi-VN") + " đ";
+
+    function updateDiff() {
+        const sysVal = parseInt(sysInp.value || "0", 10) || 0;
+        const actVal = parseInt(actInp.value || "0", 10) || 0;
+        const diff = actVal - sysVal;
+        if (diff === 0) {
+            diffBox.className = "p-2 rounded-3 border bg-success bg-opacity-10 text-success fw-bold text-center";
+            diffBox.textContent = "Khớp sổ 100% (0 đ)";
+        } else if (diff > 0) {
+            diffBox.className = "p-2 rounded-3 border bg-info bg-opacity-10 text-primary fw-bold text-center";
+            diffBox.textContent = "Thừa quỹ: +" + fmt(diff);
+        } else {
+            diffBox.className = "p-2 rounded-3 border bg-danger bg-opacity-10 text-danger fw-bold text-center";
+            diffBox.textContent = "Thiếu quỹ: " + fmt(diff) + " (Cần giải trình)";
+        }
+    }
+
+    function syncSelectedShift() {
+        const opt = selShift.options[selShift.selectedIndex];
+        if (!opt) return;
+        const nextEmp = opt.getAttribute("data-next-emp") || "";
+        const nextPc = opt.getAttribute("data-next-pc") || "";
+        const nextLabel = opt.getAttribute("data-next-label") || "";
+        const autoTotal = parseInt(opt.getAttribute("data-auto-total") || "0", 10);
+        const autoCash = parseInt(opt.getAttribute("data-auto-cash") || "0", 10);
+        const autoNonCash = parseInt(opt.getAttribute("data-auto-noncash") || "0", 10);
+        const autoCount = parseInt(opt.getAttribute("data-auto-count") || "0", 10);
+
+        if (nextEmp) selRecv.value = nextEmp;
+        if (nextPcInput) nextPcInput.value = nextPc;
+        if (nextHint) nextHint.innerHTML = `<i class="bi bi-arrow-right-circle"></i> Ca kế tiếp tự động: <strong>${nextLabel}</strong>`;
+        if (revHint) revHint.innerHTML = `Doanh thu ghi nhận trong ca (${autoCount} HĐ): Tiền mặt <strong>${fmt(autoCash)}</strong> · QR/Thẻ/Ví <strong>${fmt(autoNonCash)}</strong>`;
+
+        sysInp.value = String(autoTotal);
+        actInp.value = String(autoTotal);
+        updateDiff();
+    }
+
+    selShift.addEventListener("change", syncSelectedShift);
+    sysInp.addEventListener("input", updateDiff);
+    actInp.addEventListener("input", updateDiff);
+    syncSelectedShift();
+})();
+</script>
 {% endblock %}

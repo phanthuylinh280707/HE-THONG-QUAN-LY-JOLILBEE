@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
 
 from config import (
     FEEDBACK_CHANNELS,
@@ -19,6 +19,7 @@ from config import (
 from models import auth_model, customer_model, menu_model
 from utils.auth import current_user, hash_password, role_required
 from utils.db import AppDBError
+from utils.exporters import build_weekly_schedule_excel
 from utils.uploads import ImageUploadError, save_uploaded_image
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -441,12 +442,13 @@ def toggle_staff(emp_id: int):
     return redirect(url_for("admin.staff"))
 
 
-# --- 10. Ca làm việc, phân công & bàn giao ca ---
+# --- 10. Thời khóa biểu ca làm hằng tuần, Xin nghỉ/Thay ca, Xuất Excel & Bàn giao ca tự động ---
 
 
 @admin_bp.route("/shifts", methods=["GET", "POST"])
 @role_required(ROLE_MANAGER)
 def shifts():
+    week_start = (request.args.get("week_start") or "").strip() or None
     if request.method == "POST":
         ten_ca = (request.form.get("ten_ca") or "").strip()
         gio_bd = request.form.get("gio_bat_dau") or ""
@@ -457,25 +459,53 @@ def shifts():
             try:
                 auth_model.create_shift(ten_ca, gio_bd, gio_kt)
                 flash(f"Đã thêm ca làm việc '{ten_ca}'.", "success")
-                return redirect(url_for("admin.shifts"))
+                return redirect(url_for("admin.shifts", week_start=week_start))
             except AppDBError as exc:
                 flash(exc.message, "danger")
 
-    ngay_filter = (request.args.get("ngay") or "").strip() or None
     try:
-        shift_list = auth_model.list_shifts()
-        assignments = auth_model.list_shift_assignments(ngay_filter)
+        timetable = auth_model.get_weekly_timetable(week_start)
+        live_overview = auth_model.get_live_shift_overview()
         employees = [e for e in auth_model.list_employees() if e["TrangThai"] == "Đang làm việc"]
     except AppDBError as exc:
         flash(exc.message, "danger")
-        shift_list, assignments, employees = [], [], []
+        timetable = {
+            "week": auth_model.get_week_bounds(week_start),
+            "shifts": [],
+            "grid": {},
+            "rows": [],
+            "staff_summary": [],
+            "leave_records": [],
+        }
+        live_overview = {"current_shift": None, "current_team": [], "next_slot": None}
+        employees = []
+
     return render_template(
         "admin/shifts.html",
-        shifts=shift_list,
-        assignments=assignments,
+        timetable=timetable,
+        shifts=timetable["shifts"],
+        week=timetable["week"],
+        grid=timetable["grid"],
+        staff_summary=timetable["staff_summary"],
+        leave_records=timetable["leave_records"],
+        live_overview=live_overview,
         employees=employees,
-        ngay_filter=ngay_filter or "",
     )
+
+
+@admin_bp.route("/shifts/generate-week", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def generate_week_shifts():
+    week_start = (request.form.get("week_start") or "").strip() or None
+    try:
+        added = auth_model.generate_weekly_schedule(week_start)
+        if added > 0:
+            flash(f"Đã tự động xếp {added} lượt phân công luân phiên đầy đủ các bộ phận cho cả tuần!", "success")
+        else:
+            flash("Tuần này đã được xếp đủ lịch ca làm cho tất cả bộ phận.", "info")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("admin.shifts", week_start=week_start))
 
 
 @admin_bp.route("/shifts/assign", methods=["POST"])
@@ -485,35 +515,121 @@ def assign_shift():
     ma_ca_raw = request.form.get("ma_ca") or ""
     ngay_lam = request.form.get("ngay_lam") or ""
     la_truong_ca = request.form.get("la_truong_ca") == "1"
+    ghi_chu = (request.form.get("ghi_chu") or "").strip()
+    week_start = (request.form.get("week_start") or "").strip() or None
     if not ma_nv_raw.isdigit() or not ma_ca_raw.isdigit() or not ngay_lam:
         flash("Vui lòng chọn nhân viên, ca làm và ngày làm việc.", "danger")
     else:
         try:
-            auth_model.assign_shift(int(ma_nv_raw), int(ma_ca_raw), ngay_lam, la_truong_ca)
-            flash("Đã phân công ca làm việc thành công.", "success")
+            auth_model.assign_shift(int(ma_nv_raw), int(ma_ca_raw), ngay_lam, la_truong_ca, ghi_chu=ghi_chu)
+            flash("Đã thêm nhân viên vào lịch ca thành công.", "success")
         except AppDBError as exc:
             flash(exc.message, "danger")
-    return redirect(url_for("admin.shifts"))
+    return redirect(url_for("admin.shifts", week_start=week_start))
+
+
+@admin_bp.route("/shifts/<int:pc_id>/leave", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def mark_shift_leave(pc_id: int):
+    ly_do = (request.form.get("ly_do_nghi") or "").strip() or "Xin nghỉ phép"
+    sub_raw = (request.form.get("ma_nv_thay_the") or "").strip()
+    ma_nv_thay = int(sub_raw) if sub_raw.isdigit() else None
+    week_start = (request.form.get("week_start") or "").strip() or None
+    try:
+        res = auth_model.mark_leave_and_substitute(pc_id, ly_do, ma_nv_thay_the=ma_nv_thay)
+        if res.get("sub_name"):
+            flash(
+                f"Đã cập nhật {res['orig_name']} xin nghỉ ({ly_do}) và tự động xếp {res['sub_name']} trực thay để ca làm không bị gián đoạn!",
+                "success",
+            )
+        else:
+            flash(f"Đã ghi nhận {res['orig_name']} xin nghỉ ({ly_do}). Bạn có thể xếp thêm người trực thay bất kỳ lúc nào.", "warning")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("admin.shifts", week_start=week_start))
+
+
+@admin_bp.route("/shifts/<int:pc_id>/restore", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def restore_shift(pc_id: int):
+    week_start = (request.form.get("week_start") or "").strip() or None
+    try:
+        auth_model.restore_shift_assignment(pc_id)
+        flash("Đã khôi phục nhân viên về trạng thái Đi làm.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("admin.shifts", week_start=week_start))
+
+
+@admin_bp.route("/shifts/<int:pc_id>/delete", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def delete_shift_assignment(pc_id: int):
+    week_start = (request.form.get("week_start") or "").strip() or None
+    try:
+        auth_model.delete_shift_assignment(pc_id)
+        flash("Đã xóa lượt phân công khỏi thời khóa biểu.", "info")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("admin.shifts", week_start=week_start))
+
+
+@admin_bp.route("/shifts/export/excel")
+@role_required(ROLE_MANAGER)
+def export_shifts_excel():
+    week_start = (request.args.get("week_start") or "").strip() or None
+    try:
+        timetable = auth_model.get_weekly_timetable(week_start)
+        stream = build_weekly_schedule_excel(timetable)
+        filename = f"ThoiKhoaBieu_CaLam_Jollibee_{timetable['week']['week_start']}.xlsx"
+        return send_file(
+            stream,
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("admin.shifts", week_start=week_start))
 
 
 @admin_bp.route("/handovers", methods=["GET", "POST"])
 @role_required(ROLE_MANAGER, ROLE_CASHIER)
 def handovers():
     if request.method == "POST":
-        ma_pc_raw = request.form.get("ma_phan_cong") or ""
-        ma_nv_nhan_raw = request.form.get("ma_nv_nhan") or ""
+        ma_pc_raw = (request.form.get("ma_phan_cong") or "").strip()
+        ma_nv_nhan_raw = (request.form.get("ma_nv_nhan") or "").strip()
+        tien_dau_ca_raw = (request.form.get("tien_dau_ca") or "1000000").strip()
         tong_thu_raw = (request.form.get("tong_thu_he_thong") or "0").strip()
         tien_mat_raw = (request.form.get("tien_mat_thuc_te") or "0").strip()
+        ma_pc_ke_raw = (request.form.get("ma_pc_ke_tiep") or "").strip()
         ghi_chu = (request.form.get("ghi_chu") or "").strip()
 
         if not ma_pc_raw.isdigit() or not ma_nv_nhan_raw.isdigit() or not tong_thu_raw.isdigit() or not tien_mat_raw.isdigit():
             flash("Dữ liệu biên bản bàn giao ca không hợp lệ.", "danger")
         else:
-            try:
-                auth_model.create_handover(
-                    int(ma_pc_raw), int(ma_nv_nhan_raw), int(tong_thu_raw), int(tien_mat_raw), ghi_chu
+            tien_dau_ca = int(tien_dau_ca_raw) if tien_dau_ca_raw.isdigit() else 1000000
+            ma_pc_ke = int(ma_pc_ke_raw) if ma_pc_ke_raw.isdigit() else None
+            diff = int(tien_mat_raw) - int(tong_thu_raw)
+            if diff != 0 and not ghi_chu:
+                flash(
+                    f"Tiền mặt thực tế đang chênh lệch {diff:+,} đ so với hệ thống. Vui lòng nhập lý do giải trình trước khi chốt biên bản.".replace(",", "."),
+                    "warning",
                 )
-                flash("Đã lập biên bản đối soát và bàn giao ca thành công.", "success")
+                return redirect(url_for("admin.handovers"))
+            try:
+                ma_bg = auth_model.create_handover(
+                    int(ma_pc_raw),
+                    int(ma_nv_nhan_raw),
+                    int(tong_thu_raw),
+                    int(tien_mat_raw),
+                    ghi_chu or "Khớp quỹ tiền mặt 100%, đã bàn giao đủ cho ca kế tiếp",
+                    tien_dau_ca=tien_dau_ca,
+                    ma_pc_ke_tiep=ma_pc_ke,
+                )
+                flash(
+                    f"Đã lập biên bản bàn giao ca #{ma_bg} thành công! Hệ thống đã tự động chuyển giao sang ca làm kế tiếp.",
+                    "success",
+                )
                 return redirect(url_for("admin.handovers"))
             except AppDBError as exc:
                 flash(exc.message, "danger")
@@ -521,14 +637,17 @@ def handovers():
     try:
         handover_list = auth_model.list_handovers()
         open_assignments = auth_model.list_unhanded_assignments()
+        live_overview = auth_model.get_live_shift_overview()
         employees = [e for e in auth_model.list_employees() if e["TrangThai"] == "Đang làm việc"]
     except AppDBError as exc:
         flash(exc.message, "danger")
         handover_list, open_assignments, employees = [], [], []
+        live_overview = {"current_shift": None, "current_team": [], "next_slot": None, "current_rev": None}
     return render_template(
         "admin/handovers.html",
         handovers=handover_list,
         open_assignments=open_assignments,
+        live_overview=live_overview,
         employees=employees,
     )
 

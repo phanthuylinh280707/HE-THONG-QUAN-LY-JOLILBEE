@@ -319,3 +319,143 @@ def build_revenue_csv(
     buffer = io.BytesIO(raw)
     buffer.seek(0)
     return buffer
+
+
+def build_weekly_schedule_excel(timetable: dict[str, Any]) -> io.BytesIO:
+    """Xuất Thời khóa biểu ca làm hằng tuần (.xlsx) gồm 2 sheet: Lịch tuần & Tổng hợp nhân sự/Xin nghỉ."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "ThoiKhoaBieuTuan"
+
+    week = timetable["week"]
+    shifts = timetable["shifts"]
+    grid = timetable["grid"]
+    staff_summary = timetable.get("staff_summary") or []
+    leave_records = timetable.get("leave_records") or []
+
+    header_fill = PatternFill("solid", fgColor="C8102E")
+    sub_fill = PatternFill("solid", fgColor="FFF3CD")
+    shift_fill = PatternFill("solid", fgColor="F8F9FA")
+    leave_fill = PatternFill("solid", fgColor="FDE8E8")
+    header_font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    title_font = Font(name="Arial", size=14, bold=True, color="C8102E")
+    bold_font = Font(name="Arial", size=10, bold=True)
+    normal_font = Font(name="Arial", size=9)
+    thin = Side(border_style="thin", color="CCCCCC")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    ws["A1"] = "JOLLIBEE CHI NHÁNH 156 NGUYỄN HUỆ, HUẾ — THỜI KHÓA BIỂU CA LÀM HẰNG TUẦN"
+    ws["A1"].font = title_font
+    ws["A2"] = f"Tuần làm việc: {format_date(week['monday'])} đến {format_date(week['sunday'])}"
+    ws["A2"].font = bold_font
+    ws["A3"] = f"Xuất tự động lúc: {datetime.now().strftime('%d/%m/%Y %H:%M')}"
+    ws["A3"].font = normal_font
+
+    row_idx = 5
+    ws.cell(row=row_idx, column=1, value="Ca làm việc").fill = header_fill
+    ws.cell(row=row_idx, column=1).font = header_font
+    ws.cell(row=row_idx, column=1).alignment = Alignment(horizontal="center", vertical="center")
+    ws.cell(row=row_idx, column=1).border = border
+
+    for idx, d in enumerate(week["days"], start=2):
+        c = ws.cell(row=row_idx, column=idx, value=f"{d['weekday_vi']}\n({d['label_short']})")
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+    ws.row_dimensions[row_idx].height = 30
+
+    for ca in shifts:
+        row_idx += 1
+        ma_ca = int(ca["MaCa"])
+        g_bd = str(ca["GioBatDau"])[:5]
+        g_kt = str(ca["GioKetThuc"])[:5]
+        c0 = ws.cell(row=row_idx, column=1, value=f"{ca['TenCa']}\n({g_bd} – {g_kt})")
+        c0.fill = shift_fill
+        c0.font = bold_font
+        c0.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c0.border = border
+
+        max_lines = 3
+        for idx, d in enumerate(week["days"], start=2):
+            entries = grid.get(ma_ca, {}).get(d["iso"], [])
+            lines: list[str] = []
+            for e in entries:
+                role_tag = e["TenChucVu"]
+                if e.get("TrangThaiCa") == "Xin nghỉ":
+                    sub_txt = f" → Thay: {e['TenNguoiThayThe']}" if e.get("TenNguoiThayThe") else " (Chưa có người thay)"
+                    lines.append(f"[XIN NGHỈ] {e['HoTen']} ({role_tag}){sub_txt}")
+                elif e.get("TrangThaiCa") == "Trực thay":
+                    lead = " ★Trưởng ca" if e.get("LaTruongCa") else ""
+                    lines.append(f"[TRỰC THAY] {e['HoTen']} ({role_tag}{lead})")
+                else:
+                    lead = " ★Trưởng ca" if e.get("LaTruongCa") else ""
+                    lines.append(f"• {e['HoTen']} ({role_tag}{lead})")
+            max_lines = max(max_lines, len(lines) + 1)
+            cell = ws.cell(row=row_idx, column=idx, value="\n".join(lines) if lines else "—")
+            cell.font = normal_font
+            cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+            cell.border = border
+        ws.row_dimensions[row_idx].height = max(55, max_lines * 15)
+
+    ws.column_dimensions["A"].width = 20
+    for col_letter in ["B", "C", "D", "E", "F", "G", "H"]:
+        ws.column_dimensions[col_letter].width = 28
+
+    ws2 = wb.create_sheet("TongHopNhanSu_XinNghi")
+    ws2["A1"] = "TỔNG HỢP SỐ CA LÀM VIỆC THEO NHÂN VIÊN TRONG TUẦN"
+    ws2["A1"].font = title_font
+
+    sum_headers = ["Họ tên nhân viên", "Chức vụ", "Ca đi làm", "Ca trực thay", "Ca xin nghỉ", "Tổng ca thực tế"]
+    for col_idx, text in enumerate(sum_headers, start=1):
+        c = ws2.cell(row=3, column=col_idx, value=text)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = border
+
+    r2 = 3
+    for s in staff_summary:
+        r2 += 1
+        vals = [s["HoTen"], s["TenChucVu"], s["DiLam"], s["TrucThay"], s["XinNghi"], s["ThucTe"]]
+        for col_idx, v in enumerate(vals, start=1):
+            c = ws2.cell(row=r2, column=col_idx, value=v)
+            c.font = bold_font if col_idx == 6 else normal_font
+            c.border = border
+            if col_idx >= 3:
+                c.alignment = Alignment(horizontal="center")
+
+    r2 += 3
+    ws2.cell(row=r2, column=1, value="DANH SÁCH XIN NGHỈ & ĐIỀU CHỈNH TRỰC THAY TRONG TUẦN").font = title_font
+    r2 += 1
+    leave_headers = ["Ngày làm", "Ca làm", "Nhân viên xin nghỉ", "Chức vụ", "Lý do nghỉ", "Người trực thay"]
+    for col_idx, text in enumerate(leave_headers, start=1):
+        c = ws2.cell(row=r2, column=col_idx, value=text)
+        c.fill = sub_fill
+        c.font = bold_font
+        c.alignment = Alignment(horizontal="center")
+        c.border = border
+
+    for lv in leave_records:
+        r2 += 1
+        vals = [
+            format_date(lv.get("NgayLam")),
+            lv.get("TenCa"),
+            lv.get("HoTen"),
+            lv.get("TenChucVu"),
+            lv.get("GhiChu") or "Xin nghỉ phép",
+            lv.get("TenNguoiThayThe") or "Chưa phân công thay",
+        ]
+        for col_idx, v in enumerate(vals, start=1):
+            c = ws2.cell(row=r2, column=col_idx, value=v)
+            c.fill = leave_fill
+            c.font = normal_font
+            c.border = border
+
+    for col_letter, width in zip(["A", "B", "C", "D", "E", "F"], [26, 20, 24, 18, 30, 24]):
+        ws2.column_dimensions[col_letter].width = width
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    stream.seek(0)
+    return stream
