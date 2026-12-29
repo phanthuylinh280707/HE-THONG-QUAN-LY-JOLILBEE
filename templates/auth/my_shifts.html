@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Lịch ca làm của tôi — {{ STORE_NAME }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="fw-bold mb-0"><i class="bi bi-calendar-check-fill text-danger"></i> Lịch ca làm việc của tôi</h2>
+        <div class="text-muted small">
+            Nhân viên: <strong>{{ current_user.HoTen }}</strong> · Bộ phận: <span class="badge bg-danger">{{ current_user.TenChucVu }}</span>
+        </div>
+    </div>
+    <div class="btn-group btn-group-sm">
+        <a href="{{ url_for('auth.my_shifts', week_start=week.prev_week) }}" class="btn btn-outline-secondary">
+            <i class="bi bi-chevron-left"></i> Tuần trước
+        </a>
+        <a href="{{ url_for('auth.my_shifts', week_start=week.this_week) }}" class="btn btn-outline-danger fw-semibold">
+            Tuần này ({{ week.monday|d }} – {{ week.sunday|d }})
+        </a>
+        <a href="{{ url_for('auth.my_shifts', week_start=week.next_week) }}" class="btn btn-outline-secondary">
+            Tuần sau <i class="bi bi-chevron-right"></i>
+        </a>
+    </div>
+</div>
+
+<!-- KPI tuần cá nhân -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-success">
+            <div class="small text-muted">Ca đi làm trong tuần</div>
+            <div class="fs-2 fw-bold text-success">{{ schedule.stats.DiLam }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-info">
+            <div class="small text-muted">Ca trực thay đồng nghiệp</div>
+            <div class="fs-2 fw-bold text-primary">{{ schedule.stats.TrucThay }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-danger">
+            <div class="small text-muted">Ca đã báo xin nghỉ</div>
+            <div class="fs-2 fw-bold text-danger">{{ schedule.stats.XinNghi }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-warning">
+            <div class="small text-muted">Tổng số ca thực tế tuần</div>
+            <div class="fs-2 fw-bold text-dark">{{ schedule.stats.ThucTe }} ca</div>
+        </div>
+    </div>
+</div>
+
+<!-- Ca sắp tới gần nhất -->
+{% if schedule.upcoming %}
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-warning bg-opacity-10 border border-warning">
+    <div class="fw-bold text-danger small mb-2"><i class="bi bi-alarm-fill"></i> Ca làm sắp tới gần nhất của bạn</div>
+    <div class="d-flex flex-wrap gap-2">
+        {% for up in schedule.upcoming %}
+        <div class="bg-white rounded-3 px-3 py-2 border shadow-sm small">
+            <div class="fw-bold text-danger">{{ up.NgayLam|d }} · {{ up.TenCa }}</div>
+            <div>{{ up.GioBatDau|dt('%H:%M') }} – {{ up.GioKetThuc|dt('%H:%M') }}
+                {% if up.LaTruongCa %}<span class="badge bg-warning text-dark ms-1">★ Trưởng ca</span>{% endif %}
+                {% if up.TrangThaiCa == 'Trực thay' %}<span class="badge bg-info text-dark ms-1">Trực thay</span>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Thời khóa biểu tuần cá nhân (Thứ 2 -> Chủ nhật) -->
+<div class="row g-3">
+    {% for d in week.days %}
+    {% set day_shifts = schedule.by_day.get(d.iso, []) %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden {{ 'border border-2 border-danger' if d.is_today else '' }}">
+            <div class="card-header d-flex justify-content-between align-items-center {{ 'bg-danger text-white' if d.is_today else 'bg-white' }}">
+                <div>
+                    <span class="fw-bold">{{ d.weekday_vi }}</span>
+                    <span class="small {{ 'text-white-50' if d.is_today else 'text-muted' }} ms-1">{{ d.date|d }}</span>
+                </div>
+                {% if d.is_today %}
+                    <span class="badge bg-warning text-dark">Hôm nay</span>
+                {% elif day_shifts %}
+                    <span class="badge bg-light text-dark border">{{ day_shifts|length }} ca</span>
+                {% else %}
+                    <span class="badge bg-light text-muted border">Nghỉ</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% for s in day_shifts %}
+                <div class="p-3 rounded-3 border mb-2 {{ 'bg-danger bg-opacity-10 border-danger' if s.TrangThaiCa == 'Xin nghỉ' else ('bg-info bg-opacity-10 border-info' if s.TrangThaiCa == 'Trực thay' else 'bg-light') }}">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <div>
+                            <div class="fw-bold text-danger">{{ s.TenCa }}</div>
+                            <div class="small text-muted"><i class="bi bi-clock"></i> {{ s.GioBatDau|dt('%H:%M') }} – {{ s.GioKetThuc|dt('%H:%M') }}</div>
+                        </div>
+                        <span class="badge bg-{{ s.TrangThaiCa|badge }}">{{ s.TrangThaiCa }}</span>
+                    </div>
+
+                    {% if s.LaTruongCa and s.TrangThaiCa != 'Xin nghỉ' %}
+                        <div class="small fw-semibold text-warning-emphasis mb-1"><i class="bi bi-star-fill text-warning"></i> Bạn được phân công làm Trưởng ca</div>
+                    {% endif %}
+
+                    {% if s.TrangThaiCa == 'Xin nghỉ' %}
+                        <div class="small text-danger mt-1">
+                            <strong>Lý do nghỉ:</strong> {{ s.GhiChu or 'Đã báo xin nghỉ' }}
+                            {% if s.TenNguoiThayThe %}
+                                <div class="text-primary fw-semibold">Người trực thay: {{ s.TenNguoiThayThe }}</div>
+                            {% else %}
+                                <div class="text-muted">Đang chờ Quản lý xếp người trực thay.</div>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        {% if s.GhiChu %}<div class="small text-info-emphasis mb-1">{{ s.GhiChu }}</div>{% endif %}
+                        {% if s.Teammates %}
+                        <div class="small mt-2 pt-2 border-top">
+                            <div class="text-muted mb-1" style="font-size:0.75rem;">Đồng đội làm cùng ca:</div>
+                            {% for tm in s.Teammates %}
+                                <span class="badge bg-white text-dark border me-1 mb-1" style="font-size:0.72rem;">{{ tm.HoTen }} ({{ tm.TenChucVu }})</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        {% if s.CanRequestLeave %}
+                        <div class="mt-2 pt-2 border-top text-end">
+                            <button type="button"
+                                    class="btn btn-outline-danger btn-sm py-0 px-2 open-my-leave"
+                                    data-pc-id="{{ s.MaPhanCong }}"
+                                    data-label="{{ s.TenCa }} — {{ d.weekday_vi }} {{ d.date|d }}">
+                                <i class="bi bi-calendar-x"></i> Báo xin nghỉ ca này
+                            </button>
+                        </div>
+                        {% endif %}
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-4 small">
+                    <i class="bi bi-cup-hot fs-4 d-block mb-1"></i>
+                    Không có ca làm việc ngày này
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modal Nhân viên gửi báo xin nghỉ ca -->
+<div class="modal fade" id="myLeaveModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-calendar-x"></i> Báo xin nghỉ ca làm việc</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="myLeaveForm">
+                <div class="modal-body">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="week_start" value="{{ week.week_start }}">
+                    <div class="alert alert-light border small mb-3">
+                        Ca muốn xin nghỉ: <strong id="myLeaveLabel" class="text-danger"></strong>
+                    </div>
+                    <label class="form-label small fw-semibold">Lý do xin nghỉ <span class="text-danger">*</span></label>
+                    <input type="text" name="ly_do_nghi" class="form-control" required placeholder="VD: Bận lịch học/thi, có việc gia đình, ốm đột xuất...">
+                    <div class="form-text">Sau khi gửi, Quản lý sẽ thấy ngay trên Thời khóa biểu tuần và sắp xếp người cùng bộ phận trực thay bạn.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-jb btn-sm fw-semibold">Gửi báo xin nghỉ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll(".open-my-leave").forEach((btn) => {
+    btn.addEventListener("click", () => {
+        const pcId = btn.getAttribute("data-pc-id");
+        const label = btn.getAttribute("data-label") || "";
+        document.getElementById("myLeaveLabel").textContent = label;
+        document.getElementById("myLeaveForm").action = `/my-shifts/${pcId}/leave`;
+        const modal = new bootstrap.Modal(document.getElementById("myLeaveModal"));
+        modal.show();
+    });
+});
+</script>
+{% endblock %}

@@ -36,6 +36,8 @@
                             <i class="bi bi-briefcase"></i> Vận hành
                         </a>
                         <ul class="dropdown-menu">
+                            <li><a class="dropdown-item fw-semibold text-primary" href="{{ url_for('auth.my_shifts') }}"><i class="bi bi-calendar-check-fill"></i> Lịch ca làm của tôi</a></li>
+                            <li><hr class="dropdown-divider"></li>
                             {% if role in [ROLE_SERVER, ROLE_CASHIER, ROLE_MANAGER] %}
                                 <li><a class="dropdown-item" href="{{ url_for('order.pos') }}"><i class="bi bi-plus-circle text-danger"></i> Tạo đơn POS đa kênh</a></li>
                                 <li><a class="dropdown-item fw-semibold text-success" href="{{ url_for('order.table_map') }}"><i class="bi bi-grid-3x3-gap-fill"></i> Sơ đồ bàn tại quán</a></li>
@@ -119,7 +121,8 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li class="dropdown-header">{{ current_user.TenChucVu }}</li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-key"></i> Hồ sơ & Đổi mật khẩu</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.my_shifts') }}"><i class="bi bi-calendar-check text-primary"></i> Lịch ca làm của tôi</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-key"></i> Hồ sơ &amp; Đổi mật khẩu</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form method="post" action="{{ url_for('auth.logout') }}">

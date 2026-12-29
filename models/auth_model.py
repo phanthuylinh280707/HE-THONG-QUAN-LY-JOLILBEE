@@ -670,3 +670,130 @@ def create_handover(
             (ghi_chu or "").strip() or None,
         ),
     )
+
+
+def get_employee_weekly_schedule(ma_nv: int, week_start_str: str | None = None) -> dict[str, Any]:
+    """Lấy thời khóa biểu ca làm cá nhân trong tuần và các ca sắp tới của 1 nhân viên (áp dụng mọi chức vụ)."""
+    week = get_week_bounds(week_start_str)
+    my_rows = query_all(
+        """
+        SELECT pc.MaPhanCong, pc.NgayLam, pc.MaCa, pc.LaTruongCa,
+               ISNULL(pc.TrangThaiCa, N'Đi làm') AS TrangThaiCa,
+               pc.MaNhanVienThayThe, pc.GhiChu,
+               nvt.HoTen AS TenNguoiThayThe,
+               ca.TenCa, ca.GioBatDau, ca.GioKetThuc,
+               bg.MaBanGiao
+        FROM PHANCONG_CA pc
+        JOIN CA_LAMVIEC ca ON ca.MaCa = pc.MaCa
+        LEFT JOIN NHANVIEN nvt ON nvt.MaNhanVien = pc.MaNhanVienThayThe
+        LEFT JOIN BANGIAO_CA bg ON bg.MaPhanCong = pc.MaPhanCong
+        WHERE pc.MaNhanVien = ?
+          AND pc.NgayLam BETWEEN ? AND ?
+        ORDER BY pc.NgayLam ASC, ca.GioBatDau ASC
+        """,
+        (int(ma_nv), week["week_start"], week["week_end"]),
+    )
+
+    # Lấy đồng đội làm cùng ca trong tuần đó để nhân viên biết mình phối hợp với ai
+    all_week_team = query_all(
+        """
+        SELECT pc.NgayLam, pc.MaCa, pc.MaNhanVien, pc.LaTruongCa,
+               nv.HoTen, cv.TenChucVu
+        FROM PHANCONG_CA pc
+        JOIN NHANVIEN nv ON nv.MaNhanVien = pc.MaNhanVien
+        JOIN CHUCVU cv ON cv.MaChucVu = nv.MaChucVu
+        WHERE pc.NgayLam BETWEEN ? AND ?
+          AND ISNULL(pc.TrangThaiCa, N'Đi làm') <> N'Xin nghỉ'
+        ORDER BY pc.LaTruongCa DESC, cv.MaChucVu ASC, nv.HoTen ASC
+        """,
+        (week["week_start"], week["week_end"]),
+    )
+    team_by_slot: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for tm in all_week_team:
+        d_val = tm["NgayLam"]
+        d_iso = d_val.isoformat() if isinstance(d_val, date) else str(d_val)[:10]
+        team_by_slot.setdefault((d_iso, int(tm["MaCa"])), []).append(tm)
+
+    by_day: dict[str, list[dict[str, Any]]] = {d["iso"]: [] for d in week["days"]}
+    stats = {"DiLam": 0, "TrucThay": 0, "XinNghi": 0, "ThucTe": 0}
+    today = date.today()
+
+    for r in my_rows:
+        d_val = r["NgayLam"]
+        d_date = d_val if isinstance(d_val, date) else date.fromisoformat(str(d_val)[:10])
+        d_iso = d_date.isoformat()
+        r["NgayIso"] = d_iso
+        r["CanRequestLeave"] = (
+            d_date >= today and r.get("MaBanGiao") is None and r.get("TrangThaiCa") != "Xin nghỉ"
+        )
+        r["Teammates"] = [
+            tm for tm in team_by_slot.get((d_iso, int(r["MaCa"])), []) if int(tm["MaNhanVien"]) != int(ma_nv)
+        ]
+        if d_iso in by_day:
+            by_day[d_iso].append(r)
+
+        tt = r["TrangThaiCa"]
+        if tt == "Xin nghỉ":
+            stats["XinNghi"] += 1
+        elif tt == "Trực thay":
+            stats["TrucThay"] += 1
+            stats["ThucTe"] += 1
+        else:
+            stats["DiLam"] += 1
+            stats["ThucTe"] += 1
+
+    upcoming = query_all(
+        """
+        SELECT TOP 5 pc.MaPhanCong, pc.NgayLam, pc.MaCa, pc.LaTruongCa,
+               ISNULL(pc.TrangThaiCa, N'Đi làm') AS TrangThaiCa, pc.GhiChu,
+               ca.TenCa, ca.GioBatDau, ca.GioKetThuc
+        FROM PHANCONG_CA pc
+        JOIN CA_LAMVIEC ca ON ca.MaCa = pc.MaCa
+        WHERE pc.MaNhanVien = ?
+          AND pc.NgayLam >= CAST(GETDATE() AS DATE)
+          AND ISNULL(pc.TrangThaiCa, N'Đi làm') <> N'Xin nghỉ'
+        ORDER BY pc.NgayLam ASC, ca.GioBatDau ASC
+        """,
+        (int(ma_nv),),
+    )
+
+    return {
+        "week": week,
+        "by_day": by_day,
+        "rows": my_rows,
+        "stats": stats,
+        "upcoming": upcoming,
+    }
+
+
+def employee_request_shift_leave(ma_phan_cong: int, ma_nv: int, ly_do: str) -> None:
+    """Cho phép chính nhân viên gửi báo xin nghỉ ca sắp tới để Quản lý nhận thông báo và xếp người trực thay."""
+    row = query_one(
+        """
+        SELECT pc.MaPhanCong, pc.MaNhanVien, pc.NgayLam, ISNULL(pc.TrangThaiCa, N'Đi làm') AS TrangThaiCa,
+               bg.MaBanGiao
+        FROM PHANCONG_CA pc
+        LEFT JOIN BANGIAO_CA bg ON bg.MaPhanCong = pc.MaPhanCong
+        WHERE pc.MaPhanCong = ?
+        """,
+        (int(ma_phan_cong),),
+    )
+    if not row:
+        raise AppDBError("Không tìm thấy lịch ca làm này.")
+    if int(row["MaNhanVien"]) != int(ma_nv):
+        raise AppDBError("Bạn chỉ có thể gửi xin nghỉ cho ca làm của chính mình.")
+    if row.get("MaBanGiao") is not None:
+        raise AppDBError("Ca làm này đã bàn giao, không thể xin nghỉ.")
+    ngay_d = row["NgayLam"] if isinstance(row["NgayLam"], date) else date.fromisoformat(str(row["NgayLam"])[:10])
+    if ngay_d < date.today():
+        raise AppDBError("Chỉ có thể gửi xin nghỉ cho ca làm từ hôm nay trở về sau.")
+    reason = (ly_do or "").strip() or "Nhân viên báo xin nghỉ"
+    execute_write(
+        """
+        UPDATE PHANCONG_CA
+        SET TrangThaiCa = N'Xin nghỉ',
+            GhiChu = ?
+        WHERE MaPhanCong = ? AND MaNhanVien = ?
+        """,
+        (reason[:255], int(ma_phan_cong), int(ma_nv)),
+    )

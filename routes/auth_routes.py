@@ -103,3 +103,42 @@ def profile():
     except AppDBError as exc:
         flash(exc.message, "danger")
     return render_template("auth/profile.html", detail=detail)
+
+
+@auth_bp.route("/my-shifts")
+@login_required
+def my_shifts():
+    """Hiển thị lịch ca làm việc hằng tuần của chính nhân viên đang đăng nhập (mọi chức vụ: Kho, Phục vụ, Bếp, Giao hàng, Thu ngân, Quản lý)."""
+    user = current_user()
+    emp_id = int(user["MaNhanVien"])
+    week_start = (request.args.get("week_start") or "").strip() or None
+    try:
+        schedule = auth_model.get_employee_weekly_schedule(emp_id, week_start)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        schedule = {
+            "week": auth_model.get_week_bounds(week_start),
+            "by_day": {},
+            "rows": [],
+            "stats": {"DiLam": 0, "TrucThay": 0, "XinNghi": 0, "ThucTe": 0},
+            "upcoming": [],
+        }
+    return render_template("auth/my_shifts.html", schedule=schedule, week=schedule["week"])
+
+
+@auth_bp.route("/my-shifts/<int:pc_id>/leave", methods=["POST"])
+@login_required
+def my_shift_request_leave(pc_id: int):
+    """Nhân viên gửi báo xin nghỉ cho ca làm sắp tới của mình để Quản lý phân công người trực thay."""
+    user = current_user()
+    ly_do = (request.form.get("ly_do_nghi") or "").strip()
+    week_start = (request.form.get("week_start") or "").strip() or None
+    if not ly_do:
+        flash("Vui lòng nhập lý do xin nghỉ để Quản lý xem xét và xếp người trực thay.", "warning")
+        return redirect(url_for("auth.my_shifts", week_start=week_start))
+    try:
+        auth_model.employee_request_shift_leave(pc_id, int(user["MaNhanVien"]), ly_do)
+        flash("Đã gửi báo xin nghỉ thành công! Quản lý sẽ nhận thông tin trên Thời khóa biểu tuần và sắp xếp người trực thay.", "success")
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("auth.my_shifts", week_start=week_start))
