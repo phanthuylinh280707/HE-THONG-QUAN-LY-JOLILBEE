@@ -226,6 +226,7 @@ def api_member_promo_preview():
                 "TyLeUuDai": member_rate,
                 "DiemTichLuy": current_points,
                 "CardActive": card_active,
+                "HasCard": bool(kh.get("MaThe")),
             }
 
     try:

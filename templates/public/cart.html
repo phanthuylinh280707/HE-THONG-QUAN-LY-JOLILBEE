@@ -144,15 +144,18 @@
 
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">SĐT thành viên (nhập để tự tính ưu đãi hạng)</label>
+                            <label class="form-label small fw-semibold" for="cartMemberPhone">SĐT thành viên (nhập để tự tính ưu đãi hạng)</label>
                             <div class="input-group input-group-sm">
-                                <input type="text" name="sdt_khach" id="cartMemberPhone" class="form-control" placeholder="VD: 0888717607">
-                                <button type="button" id="btnCheckMemberPromo" class="btn btn-outline-danger">Kiểm tra</button>
+                                <input type="text" name="sdt_khach" id="cartMemberPhone" class="form-control" placeholder="VD: 0912000001" autocomplete="tel">
+                                <button type="button" id="btnCheckMemberPromo" class="btn btn-outline-danger">
+                                    <i class="bi bi-search"></i> Kiểm tra
+                                </button>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold">Họ tên khách (tùy chọn)</label>
-                            <input type="text" name="ten_khach" class="form-control form-control-sm" placeholder="Nếu chưa là thành viên">
+                            <label class="form-label small fw-semibold" for="cartCustomerName">Họ tên khách (tùy chọn)</label>
+                            <input type="text" name="ten_khach" id="cartCustomerName" class="form-control form-control-sm" placeholder="Nếu chưa là thành viên">
+                            <div id="cartCustomerNameHint" class="form-text small d-none"></div>
                         </div>
                     </div>
 
@@ -288,11 +291,21 @@
     if (!box) return;
     const subtotal = parseInt(box.getAttribute("data-subtotal") || "0", 10);
     const phoneInput = document.getElementById("cartMemberPhone");
+    const nameInput = document.getElementById("cartCustomerName");
+    const nameHint = document.getElementById("cartCustomerNameHint");
+    const checkBtn = document.getElementById("btnCheckMemberPromo");
     const promoCodeInput = document.getElementById("cartPromoCode");
     const promoSelect = document.getElementById("cartPromoSelect");
     const redeemSelect = document.getElementById("cartRedeemSelect");
     const badgeEl = document.getElementById("cartMemberBadge");
     const fbEl = document.getElementById("cartPromoFeedback");
+
+    const escHtml = (str) => String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 
     const fmtVnd = (n) => (parseInt(n || 0, 10)).toLocaleString("vi-VN") + " đ";
     const getDeliveryFee = () => {
@@ -300,9 +313,53 @@
         return checked && checked.value === "Giao hàng tận nơi" ? 15000 : 0;
     };
 
-    const refreshPreview = async () => {
+    const resetAutoFilledName = () => {
+        if (!nameInput) return;
+        if (nameInput.dataset.autofilled === "1") {
+            nameInput.value = "";
+            delete nameInput.dataset.autofilled;
+        }
+        nameInput.readOnly = false;
+        nameInput.classList.remove("is-valid", "bg-success", "bg-opacity-10");
+        if (nameHint) {
+            nameHint.classList.add("d-none");
+            nameHint.textContent = "";
+        }
+    };
+
+    const setMatchedCustomerName = (fullName, phoneVal) => {
+        if (!nameInput) return;
+        nameInput.value = fullName || "";
+        nameInput.dataset.autofilled = "1";
+        nameInput.readOnly = true;
+        nameInput.classList.add("is-valid", "bg-success", "bg-opacity-10");
+        if (nameHint) {
+            nameHint.className = "form-text small text-success fw-semibold";
+            nameHint.innerHTML = `<i class="bi bi-check-circle-fill"></i> Đã tự động nhận diện thành viên`;
+        }
+        // Tự điền tên/SĐT người nhận nếu khách chọn giao hàng và đang để trống
+        const recvName = document.querySelector('input[name="ten_nguoi_nhan"]');
+        const recvPhone = document.querySelector('input[name="sdt_nhan"]');
+        if (recvName && !recvName.value.trim()) recvName.value = fullName || "";
+        if (recvPhone && !recvPhone.value.trim()) recvPhone.value = phoneVal || "";
+    };
+
+    const refreshPreview = async (isExplicitCheck = false) => {
+        const rawPhone = (phoneInput.value || "").trim();
+        if (isExplicitCheck && !rawPhone) {
+            resetAutoFilledName();
+            badgeEl.innerHTML = `<div class="alert alert-warning py-2 px-3 mb-0 small"><i class="bi bi-exclamation-triangle-fill"></i> Vui lòng nhập <strong>SĐT thành viên</strong> trước khi bấm <strong>Kiểm tra</strong>.</div>`;
+            phoneInput.focus();
+            return;
+        }
+
+        if (isExplicitCheck && checkBtn) {
+            checkBtn.disabled = true;
+            checkBtn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Đang tra...`;
+        }
+
         const params = new URLSearchParams({
-            phone: (phoneInput.value || "").trim(),
+            phone: rawPhone,
             subtotal: String(subtotal),
             delivery_fee: String(getDeliveryFee()),
             promo_code: (promoCodeInput.value || "").trim(),
@@ -311,14 +368,45 @@
         });
         try {
             const resp = await fetch("{{ url_for('public.api_member_promo_preview') }}?" + params.toString());
-            if (!resp.ok) return;
+            if (!resp.ok) {
+                if (isExplicitCheck) {
+                    badgeEl.innerHTML = `<div class="alert alert-danger py-2 px-3 mb-0 small"><i class="bi bi-x-circle-fill"></i> Không thể kiểm tra SĐT lúc này, vui lòng thử lại.</div>`;
+                }
+                return;
+            }
             const data = await resp.json();
 
             if (data.member) {
-                badgeEl.innerHTML = `<span class="badge bg-danger">Hạng ${data.member.TenHang} (-${data.member.TyLeUuDai}%)</span> `
-                    + `<strong>${data.member.HoTen}</strong> · Hiện có <strong class="text-danger">${data.member.DiemTichLuy.toLocaleString("vi-VN")} điểm</strong>`;
-            } else if ((phoneInput.value || "").trim()) {
-                badgeEl.innerHTML = `<span class="text-muted">Chưa tìm thấy thẻ thành viên với SĐT này (có thể nhập họ tên để tự đăng ký hạng Thường).</span>`;
+                const m = data.member;
+                setMatchedCustomerName(m.HoTen, m.SoDienThoai || rawPhone);
+                if (m.CardActive) {
+                    badgeEl.innerHTML = `<div class="alert alert-success py-2 px-3 mb-0 small">`
+                        + `<i class="bi bi-person-check-fill"></i> <strong>Đã tìm thấy thành viên:</strong> ${escHtml(m.HoTen)} `
+                        + `<span class="badge bg-danger ms-1">Hạng ${escHtml(m.TenHang)} (-${escHtml(m.TyLeUuDai)}%)</span>`
+                        + `<div class="mt-1">Điểm tích lũy hiện có: <strong class="text-danger">${Number(m.DiemTichLuy || 0).toLocaleString("vi-VN")} điểm</strong>.</div>`
+                        + `</div>`;
+                } else {
+                    badgeEl.innerHTML = `<div class="alert alert-info py-2 px-3 mb-0 small">`
+                        + `<i class="bi bi-person-check-fill"></i> <strong>Đã tìm thấy khách hàng:</strong> ${escHtml(m.HoTen)} `
+                        + `<span class="badge bg-secondary ms-1">${m.HasCard ? "Thẻ chưa hoạt động" : "Chưa mở thẻ thành viên"}</span>`
+                        + `</div>`;
+                }
+            } else if (rawPhone) {
+                resetAutoFilledName();
+                badgeEl.innerHTML = `<div class="alert alert-warning py-2 px-3 mb-0 small">`
+                    + `<i class="bi bi-info-circle-fill"></i> SĐT <strong>${escHtml(rawPhone)}</strong> chưa đăng ký thành viên. `
+                    + `Bạn có thể nhập <strong>Họ tên khách</strong> ở ô bên trên để hệ thống tự đăng ký hạng Thường khi đặt món.`
+                    + `</div>`;
+                if (nameHint) {
+                    nameHint.className = "form-text small text-muted";
+                    nameHint.textContent = "Nhập họ tên để tự đăng ký thẻ hạng Thường.";
+                }
+                if (isExplicitCheck && nameInput && !nameInput.value.trim()) {
+                    nameInput.focus();
+                }
+            } else {
+                resetAutoFilledName();
+                badgeEl.innerHTML = `Nhập SĐT thành viên và bấm <strong>Kiểm tra</strong> để tự động áp dụng giảm giá hạng (Bạc 3% · Vàng 5% · Bạch Kim 10%) và mở khóa đổi điểm.`;
             }
 
             // Cập nhật trạng thái gói đổi điểm theo hạng & số dư điểm
@@ -336,9 +424,9 @@
             }
 
             const errs = [];
-            if (data.promo_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${data.promo_error}</div>`);
-            else if (data.promo_label) errs.push(`<div class="text-success"><i class="bi bi-check-circle"></i> Đang áp dụng: ${data.promo_label}</div>`);
-            if (data.redeem_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${data.redeem_error}</div>`);
+            if (data.promo_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${escHtml(data.promo_error)}</div>`);
+            else if (data.promo_label) errs.push(`<div class="text-success"><i class="bi bi-check-circle"></i> Đang áp dụng: ${escHtml(data.promo_label)}</div>`);
+            if (data.redeem_error) errs.push(`<div class="text-danger"><i class="bi bi-exclamation-circle"></i> ${escHtml(data.redeem_error)}</div>`);
             fbEl.innerHTML = errs.join("");
 
             const p = data.pricing || {};
@@ -350,7 +438,16 @@
             if (pvVat) pvVat.textContent = "+" + fmtVnd(p.TienThueVAT);
             document.getElementById("pvShip").textContent = fmtVnd(p.PhiGiaoHang);
             document.getElementById("pvTotal").textContent = fmtVnd(p.TongThanhToan);
-        } catch (_err) {}
+        } catch (_err) {
+            if (isExplicitCheck) {
+                badgeEl.innerHTML = `<div class="alert alert-danger py-2 px-3 mb-0 small"><i class="bi bi-wifi-off"></i> Lỗi kết nối khi kiểm tra SĐT. Vui lòng thử lại.</div>`;
+            }
+        } finally {
+            if (isExplicitCheck && checkBtn) {
+                checkBtn.disabled = false;
+                checkBtn.innerHTML = `<i class="bi bi-search"></i> Kiểm tra`;
+            }
+        }
     };
 
     document.querySelectorAll(".cart-table-pick").forEach((btn) => {
@@ -363,19 +460,39 @@
         });
     });
 
-    document.getElementById("btnCheckMemberPromo")?.addEventListener("click", refreshPreview);
+    checkBtn?.addEventListener("click", () => refreshPreview(true));
+    phoneInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            refreshPreview(true);
+        }
+    });
+    phoneInput.addEventListener("input", () => {
+        if (nameInput && nameInput.dataset.autofilled === "1") {
+            resetAutoFilledName();
+        }
+    });
+    promoCodeInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            if ((promoCodeInput.value || "").trim()) promoSelect.value = "";
+            refreshPreview(false);
+        }
+    });
     document.getElementById("btnApplyPromoCode")?.addEventListener("click", () => {
         if ((promoCodeInput.value || "").trim()) promoSelect.value = "";
-        refreshPreview();
+        refreshPreview(false);
     });
     promoSelect.addEventListener("change", () => {
         if (promoSelect.value) promoCodeInput.value = "";
-        refreshPreview();
+        refreshPreview(false);
     });
-    redeemSelect.addEventListener("change", refreshPreview);
-    phoneInput.addEventListener("blur", refreshPreview);
-    document.querySelectorAll('input[name="loai_phuc_vu"]').forEach((r) => r.addEventListener("change", refreshPreview));
-    refreshPreview();
+    redeemSelect.addEventListener("change", () => refreshPreview(false));
+    phoneInput.addEventListener("blur", () => {
+        if ((phoneInput.value || "").trim()) refreshPreview(false);
+    });
+    document.querySelectorAll('input[name="loai_phuc_vu"]').forEach((r) => r.addEventListener("change", () => refreshPreview(false)));
+    refreshPreview(false);
 })();
 </script>
 {% endblock %}

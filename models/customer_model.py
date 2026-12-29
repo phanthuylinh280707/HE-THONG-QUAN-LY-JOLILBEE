@@ -36,7 +36,15 @@ def list_customers(search: str | None = None) -> list[dict[str, Any]]:
     )
 
 
+def _normalize_phone(phone: str) -> str:
+    """Chuẩn hóa SĐT: bỏ khoảng trắng, dấu chấm, dấu gạch ngang."""
+    return "".join(ch for ch in (phone or "").strip() if ch not in " .-")
+
+
 def find_customer_by_phone(phone: str) -> dict[str, Any] | None:
+    cleaned = _normalize_phone(phone)
+    if not cleaned:
+        return None
     return query_one(
         """
         SELECT kh.MaKhachHang, kh.HoTen, kh.SoDienThoai, kh.Email, kh.NgayTao,
@@ -46,9 +54,9 @@ def find_customer_by_phone(phone: str) -> dict[str, Any] | None:
         FROM KHACHHANG kh
         LEFT JOIN THETHANHVIEN t ON t.MaKhachHang = kh.MaKhachHang
         LEFT JOIN HANGTHANHVIEN h ON h.MaHang = t.MaHang
-        WHERE kh.SoDienThoai = ?
+        WHERE REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(kh.SoDienThoai)), ' ', ''), '.', ''), '-', '') = ?
         """,
-        (phone.strip(),),
+        (cleaned,),
     )
 
 

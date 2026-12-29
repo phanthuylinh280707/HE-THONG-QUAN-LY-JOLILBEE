@@ -48,11 +48,17 @@ def create_invoice(order_id: int):
         flash(exc.message, "danger")
         return redirect(url_for("order.list_orders"))
 
+    est_total = int(order.get("TamTinh") or 0) + (
+        int(order["GiaoHang"]["PhiGiaoHang"]) if order.get("GiaoHang") else 0
+    )
+    vat_info = billing_model.compute_vat_breakdown(est_total)
+
     return render_template(
         "billing/invoice_create.html",
         order=order,
         promos=promos,
         payment_methods=PAYMENT_METHODS,
+        vat_info=vat_info,
     )
 
 

@@ -4,8 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from config import DEFAULT_VAT_RATE
+from config import Config, DEFAULT_VAT_RATE
 from utils.db import AppDBError, db_cursor, execute_write, query_all, query_one
+
+
+def compute_vat_breakdown(tong_thanh_toan: int | float, vat_rate: int | None = None) -> dict[str, int]:
+    """Tách tiền trước thuế và thuế GTGT (VAT) từ tổng thanh toán đã bao gồm VAT (chuẩn F&B Việt Nam)."""
+    rate = Config.VAT_RATE if vat_rate is None else int(vat_rate)
+    total = max(0, int(round(float(tong_thanh_toan or 0))))
+    if rate <= 0 or total == 0:
+        return {"ThueSuatVAT": max(0, rate), "TienTruocThue": total, "TienThueVAT": 0}
+    pre_tax = int(round(total / (1.0 + rate / 100.0)))
+    vat_amt = total - pre_tax
+    return {"ThueSuatVAT": rate, "TienTruocThue": pre_tax, "TienThueVAT": vat_amt}
 
 
 def create_invoice_via_sp(
@@ -60,7 +71,7 @@ def list_invoices(search: str | None = None) -> list[dict[str, Any]]:
             like = f"%{s}%"
             params = (like, like, like)
 
-    return query_all(
+    rows = query_all(
         f"""
         SELECT hd.MaHoaDon, hd.MaDonHang, hd.NgayLap,
                hd.TongTienHang, hd.TienGiamGia, hd.PhiGiaoHang,
@@ -90,6 +101,7 @@ def list_invoices(search: str | None = None) -> list[dict[str, Any]]:
         """,
         params,
     )
+    return rows
 
 
 def get_invoice_for_print(ma_hoa_don: int) -> dict[str, Any] | None:

@@ -31,6 +31,7 @@ class Config:
     STORE_HOTLINE = "1900 1533"
     STORE_TAX_CODE = "0303883266-015"
     DEFAULT_VAT_RATE = 8.0  # Thuế GTGT ngành F&B (8%)
+    VAT_RATE = int(os.getenv("VAT_RATE", "8"))
 
 
 # Tên chức vụ khớp chính xác với bảng CHUCVU trong Jollibee_CSDL.sql
