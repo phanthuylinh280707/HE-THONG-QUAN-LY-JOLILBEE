@@ -1248,6 +1248,58 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(res_ok.status_code, 302)
         mock_ho.assert_called_once_with(10, 14, 500000, 500000, "Khớp quỹ", tien_dau_ca=1000000, ma_pc_ke_tiep=11)
 
+    @patch(
+        "models.customer_model.run_periodic_tier_review",
+        return_value={"SoTheDaXet": 3, "SoTheHaHang": 1, "SoTheNangHang": 1, "SoTheGiuNguyen": 1},
+    )
+    def test_periodic_tier_review_route_and_rbac(self, mock_review) -> None:
+        # Thu ngân không có quyền chạy xét hạng định kỳ -> 403
+        self._login_as(2, "Trần Thị Mai", ROLE_CASHIER)
+        self.assertEqual(self.client.post("/admin/customers/review-tiers").status_code, 403)
+        mock_review.assert_not_called()
+
+        # Quản lý chạy xét hạng định kỳ -> 302 & gọi đúng sp_XetHangThanhVienDinhKy
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.post("/admin/customers/review-tiers")
+        self.assertEqual(res.status_code, 302)
+        mock_review.assert_called_once_with()
+
+    @patch(
+        "models.inventory_model.create_export_by_recipe_fefo",
+        return_value={
+            "MaPhieuXuat": 99,
+            "ChiTiet": [
+                {"MaLo": 1, "SoLuongXuat": 2.0, "TenNL": "Thịt gà tươi", "DonViTinh": "miếng"},
+            ],
+        },
+    )
+    def test_fefo_recipe_export_route_and_sql_error_translation(self, mock_fefo) -> None:
+        # Bếp không có quyền lập phiếu xuất kho -> 403
+        self._login_as(6, "Võ Minh Tuấn", ROLE_KITCHEN)
+        self.assertEqual(self.client.post("/inventory/exports/fefo", data={"fefo_mode": "order", "ma_don_hang": "1"}).status_code, 403)
+        mock_fefo.assert_not_called()
+
+        # Nhân viên kho xuất tự động theo đơn hàng (FEFO)
+        self._login_as(8, "Phạm Thị Nga", ROLE_WAREHOUSE)
+        res_order = self.client.post(
+            "/inventory/exports/fefo",
+            data={"fefo_mode": "order", "ma_don_hang": "1", "nguoi_nhan": "Võ Minh Tuấn"},
+        )
+        self.assertEqual(res_order.status_code, 302)
+        mock_fefo.assert_called_once_with(
+            ma_nv_kho=8,
+            ma_don_hang=1,
+            ma_sp=None,
+            so_luong_sp=1,
+            nguoi_nhan="Võ Minh Tuấn",
+            ly_do_xuat=None,
+        )
+
+        # Kiểm tra ánh xạ lỗi SQL 50052 (thiếu tồn khả dụng còn hạn)
+        err = translate_sql_error(Exception("[SQL Server] (50052) Không đủ tồn kho còn hạn"))
+        self.assertEqual(err.code, 50052)
+        self.assertIn("FEFO", err.message)
+
 
 if __name__ == "__main__":
     unittest.main()

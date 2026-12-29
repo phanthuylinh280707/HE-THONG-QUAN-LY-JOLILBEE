@@ -24,7 +24,7 @@ def list_customers(search: str | None = None) -> list[dict[str, Any]]:
     return query_all(
         f"""
         SELECT kh.MaKhachHang, kh.HoTen, kh.SoDienThoai, kh.Email, kh.NgayTao,
-               t.MaThe, t.DiemTichLuy, t.TrangThai AS TrangThaiThe,
+               t.MaThe, t.DiemTichLuy, t.NgayXetHangTiepTheo, t.TrangThai AS TrangThaiThe,
                h.TenHang, h.TyLeUuDai
         FROM KHACHHANG kh
         LEFT JOIN THETHANHVIEN t ON t.MaKhachHang = kh.MaKhachHang
@@ -333,6 +333,23 @@ def adjust_member_points(ma_the: int, so_diem: int, ly_do: str = "Điều chỉn
             (ma_the, int(so_diem), ly_do),
         )
         return new_points
+
+
+def run_periodic_tier_review(review_date: str | None = None) -> dict[str, int]:
+    """Gọi sp_XetHangThanhVienDinhKy để xét nâng/giữ/hạ hạng định kỳ cho toàn bộ thẻ đến kỳ."""
+    with db_cursor(commit=True) as cur:
+        cur.execute("EXEC dbo.sp_XetHangThanhVienDinhKy @NgayXet = ?", (review_date or None,))
+        while cur.description is None and cur.nextset():
+            pass
+        row = cur.fetchone()
+        if not row:
+            return {"SoTheDaXet": 0, "SoTheHaHang": 0, "SoTheNangHang": 0, "SoTheGiuNguyen": 0}
+        return {
+            "SoTheDaXet": int(row[0] or 0),
+            "SoTheHaHang": int(row[1] or 0),
+            "SoTheNangHang": int(row[2] or 0),
+            "SoTheGiuNguyen": int(row[3] or 0),
+        }
 
 
 def list_recent_point_history(limit: int = 30) -> list[dict[str, Any]]:

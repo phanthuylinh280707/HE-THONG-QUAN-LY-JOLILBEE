@@ -775,3 +775,24 @@ def adjust_card_points(card_id: int):
     except (AppDBError, ValueError) as exc:
         flash(getattr(exc, "message", str(exc)), "danger")
     return redirect(url_for("admin.customers"))
+
+
+@admin_bp.route("/customers/review-tiers", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def review_member_tiers():
+    try:
+        summary = customer_model.run_periodic_tier_review()
+        total = summary["SoTheDaXet"]
+        if total == 0:
+            flash("Hiện chưa có thẻ thành viên nào đến kỳ xét hạng định kỳ (NgayXetHangTiepTheo).", "info")
+        else:
+            flash(
+                f"Đã xét hạng định kỳ cho {total} thẻ: "
+                f"{summary['SoTheHaHang']} hạ hạng, "
+                f"{summary['SoTheNangHang']} nâng hạng, "
+                f"{summary['SoTheGiuNguyen']} giữ nguyên.",
+                "success",
+            )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("admin.customers"))

@@ -356,10 +356,69 @@ def exports():
     try:
         receipts = inventory_model.list_export_receipts()
         available_lots = inventory_model.list_stock_by_lot(only_remaining=True)
+        fefo_orders = inventory_model.list_orders_for_fefo_export(limit=30)
+        recipe_products = inventory_model.list_products_with_recipes()
     except AppDBError as exc:
         flash(exc.message, "danger")
-        receipts, available_lots = [], []
-    return render_template("inventory/exports.html", receipts=receipts, available_lots=available_lots)
+        receipts, available_lots, fefo_orders, recipe_products = [], [], [], []
+    return render_template(
+        "inventory/exports.html",
+        receipts=receipts,
+        available_lots=available_lots,
+        fefo_orders=fefo_orders,
+        recipe_products=recipe_products,
+    )
+
+
+@inventory_bp.route("/exports/fefo", methods=["POST"])
+@role_required(ROLE_WAREHOUSE, ROLE_MANAGER)
+def export_by_recipe_fefo():
+    """Lập phiếu xuất kho tự động theo định mức CONGTHUC & nguyên tắc FEFO (hết hạn trước - xuất trước)."""
+    user = current_user()
+    mode = (request.form.get("fefo_mode") or "order").strip()
+    nguoi_nhan = (request.form.get("nguoi_nhan") or "").strip()
+    ly_do = (request.form.get("ly_do_xuat") or "").strip()
+
+    ma_don_hang: int | None = None
+    ma_sp: int | None = None
+    so_luong_sp = 1
+
+    if mode == "order":
+        raw_order = (request.form.get("ma_don_hang") or "").strip()
+        if not raw_order.isdigit():
+            flash("Vui lòng chọn đơn hàng cần xuất kho theo định mức FEFO.", "danger")
+            return redirect(url_for("inventory.exports"))
+        ma_don_hang = int(raw_order)
+    else:
+        raw_sp = (request.form.get("ma_sp") or "").strip()
+        raw_qty = (request.form.get("so_luong_sp") or "1").strip()
+        if not raw_sp.isdigit() or not raw_qty.isdigit() or int(raw_qty) <= 0:
+            flash("Vui lòng chọn sản phẩm và số lượng phần (> 0) để xuất theo định mức FEFO.", "danger")
+            return redirect(url_for("inventory.exports"))
+        ma_sp = int(raw_sp)
+        so_luong_sp = int(raw_qty)
+
+    try:
+        result = inventory_model.create_export_by_recipe_fefo(
+            ma_nv_kho=int(user["MaNhanVien"]),
+            ma_don_hang=ma_don_hang,
+            ma_sp=ma_sp,
+            so_luong_sp=so_luong_sp,
+            nguoi_nhan=nguoi_nhan or None,
+            ly_do_xuat=ly_do or None,
+        )
+        lot_parts = [
+            f"Lô #{d['MaLo']} ({d['TenNL']}: {float(d['SoLuongXuat']):g} {d['DonViTinh']})"
+            for d in result["ChiTiet"]
+        ]
+        summary = ", ".join(lot_parts[:5]) + ("..." if len(lot_parts) > 5 else "")
+        flash(
+            f"Đã tự động lập phiếu xuất kho FEFO #{result['MaPhieuXuat']} ({len(lot_parts)} dòng lô): {summary}.",
+            "success",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+    return redirect(url_for("inventory.exports"))
 
 
 @inventory_bp.route("/exports/<int:px_id>/confirm", methods=["POST"])

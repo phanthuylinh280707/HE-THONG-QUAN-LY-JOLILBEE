@@ -41,6 +41,9 @@ CUSTOM_SQL_ERRORS: dict[int, str] = {
     50041: "Không được thay đổi đơn giá bán của dòng chi tiết đơn hàng đã lập.",
     50050: "Lô nguyên liệu thuộc phiếu nhập chưa được duyệt nên không thể xuất kho.",
     50051: "Số lượng xuất vượt quá số lượng tồn còn lại của lô nguyên liệu.",
+    50052: "Kho không đủ tồn khả dụng còn hạn để xuất đủ theo định mức FEFO.",
+    50053: "Thông tin xuất kho theo định mức không hợp lệ (chọn 1 đơn hàng hoặc 1 sản phẩm với số lượng > 0).",
+    50054: "Chưa khai báo công thức định mức nguyên liệu cho sản phẩm/đơn hàng này.",
 }
 
 

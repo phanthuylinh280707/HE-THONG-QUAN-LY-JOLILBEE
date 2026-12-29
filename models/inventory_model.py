@@ -692,6 +692,86 @@ def confirm_export_receipt(ma_phieu_xuat: int) -> None:
     )
 
 
+def list_orders_for_fefo_export(limit: int = 30) -> list[dict[str, Any]]:
+    """Danh sách đơn hàng gần đây chưa hủy để xuất kho tự động theo định mức FEFO."""
+    return query_all(
+        """
+        SELECT TOP (?) dh.MaDonHang, dh.NgayDat, dh.TrangThaiDon, dh.LoaiPhucVu,
+               ISNULL(kh.HoTen, N'Khách vãng lai') AS KhachHang
+        FROM DONHANG dh
+        LEFT JOIN KHACHHANG kh ON kh.MaKhachHang = dh.MaKhachHang
+        WHERE dh.TrangThaiDon <> N'Đã hủy'
+        ORDER BY dh.MaDonHang DESC
+        """,
+        (limit,),
+    )
+
+
+def list_products_with_recipes() -> list[dict[str, Any]]:
+    """Danh sách sản phẩm đã khai báo công thức định mức (CONGTHUC)."""
+    return query_all(
+        """
+        SELECT DISTINCT sp.MaSP, sp.TenSP, sp.DonViTinh
+        FROM SANPHAM sp
+        JOIN CONGTHUC c ON c.MaSP = sp.MaSP
+        ORDER BY sp.TenSP
+        """
+    )
+
+
+def create_export_by_recipe_fefo(
+    ma_nv_kho: int,
+    ma_don_hang: int | None = None,
+    ma_sp: int | None = None,
+    so_luong_sp: int = 1,
+    nguoi_nhan: str | None = None,
+    ly_do_xuat: str | None = None,
+) -> dict[str, Any]:
+    """Gọi sp_XuatKhoTheoDinhMucFEFO để tự động tính định mức CONGTHUC và xuất lô FEFO."""
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            DECLARE @OutPX INT;
+            EXEC dbo.sp_XuatKhoTheoDinhMucFEFO
+                @MaDonHang     = ?,
+                @MaSP          = ?,
+                @SoLuongSP     = ?,
+                @MaNhanVienKho = ?,
+                @NguoiNhan     = ?,
+                @LyDoXuat      = ?,
+                @MaPhieuXuat   = @OutPX OUTPUT;
+            SELECT @OutPX AS MaPhieuXuat;
+            """,
+            (
+                int(ma_don_hang) if ma_don_hang is not None else None,
+                int(ma_sp) if ma_sp is not None else None,
+                int(so_luong_sp),
+                int(ma_nv_kho),
+                (nguoi_nhan or "").strip() or None,
+                (ly_do_xuat or "").strip() or None,
+            ),
+        )
+        while cur.description is None and cur.nextset():
+            pass
+        row = cur.fetchone()
+        if not row or row[0] is None:
+            raise AppDBError("Không thể tạo phiếu xuất kho tự động theo định mức FEFO.")
+        ma_px = int(row[0])
+
+    details = query_all(
+        """
+        SELECT ct.MaLo, ct.SoLuongXuat, nl.TenNL, nl.DonViTinh, lo.HanSuDung
+        FROM CT_PHIEUXUATKHO ct
+        JOIN CT_PHIEUNHAPKHO lo ON lo.MaLo = ct.MaLo
+        JOIN NGUYENLIEU nl ON nl.MaNL = lo.MaNL
+        WHERE ct.MaPhieuXuat = ?
+        ORDER BY lo.HanSuDung ASC, ct.MaLo ASC
+        """,
+        (ma_px,),
+    )
+    return {"MaPhieuXuat": ma_px, "ChiTiet": details}
+
+
 # --- Hao hụt ---
 
 

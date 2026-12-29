@@ -53,7 +53,17 @@
 
 <!-- Danh sách khách hàng & thẻ -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
-    <div class="card-header bg-white fw-bold">Danh sách khách hàng ({{ customers|length }})</div>
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold">Danh sách khách hàng ({{ customers|length }})</span>
+        {% if current_user and current_user.TenChucVu == ROLE_MANAGER %}
+        <form method="post" action="{{ url_for('admin.review_member_tiers') }}" class="d-inline">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-danger btn-sm" title="Chạy sp_XetHangThanhVienDinhKy để xét nâng/hạ hạng theo NgayXetHangTiepTheo">
+                <i class="bi bi-arrow-repeat"></i> Chạy xét hạng định kỳ
+            </button>
+        </form>
+        {% endif %}
+    </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
             <thead class="table-light">
@@ -80,7 +90,7 @@
                     <td>
                         {% if c.MaThe %}
                             <span class="badge bg-warning text-dark">{{ c.TenHang }} ({{ c.TyLeUuDai }}%)</span>
-                            <div class="text-muted">Thẻ #{{ c.MaThe }}</div>
+                            <div class="text-muted">Thẻ #{{ c.MaThe }}{% if c.NgayXetHangTiepTheo %} · Xét hạng: {{ c.NgayXetHangTiepTheo|d }}{% endif %}</div>
                         {% else %}
                             <span class="text-muted">Chưa có thẻ</span>
                         {% endif %}
