@@ -1300,6 +1300,37 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(err.code, 50052)
         self.assertIn("FEFO", err.message)
 
+    @patch("models.auth_model.employee_request_shift_leave")
+    @patch("models.auth_model.get_employee_weekly_schedule")
+    def test_my_shifts_personal_schedule_for_warehouse_and_server(self, mock_sched, mock_req_leave) -> None:
+        from models.auth_model import get_week_bounds
+
+        week = get_week_bounds("2026-12-28")
+        mock_sched.return_value = {
+            "week": week,
+            "by_day": {d["iso"]: [] for d in week["days"]},
+            "rows": [],
+            "stats": {"DiLam": 4, "TrucThay": 1, "XinNghi": 0, "ThucTe": 5},
+            "upcoming": [],
+        }
+
+        # Chưa đăng nhập -> redirect login
+        self.assertEqual(self.client.get("/my-shifts").status_code, 302)
+
+        # Nhân viên kho (nv08) xem được lịch ca của mình -> 200
+        self._login_as(8, "Bùi Thị Thu", ROLE_WAREHOUSE)
+        res_kho = self.client.get("/my-shifts")
+        self.assertEqual(res_kho.status_code, 200)
+        self.assertIn("Lịch ca làm việc của tôi", res_kho.get_data(as_text=True))
+
+        # Nhân viên phục vụ (nv04) xem được lịch ca và gửi xin nghỉ ca sắp tới
+        self._login_as(4, "Phạm Quốc Bảo", ROLE_SERVER)
+        res_pv = self.client.get("/my-shifts")
+        self.assertEqual(res_pv.status_code, 200)
+        res_lv = self.client.post("/my-shifts/55/leave", data={"ly_do_nghi": "Bận thi cuối kỳ"})
+        self.assertEqual(res_lv.status_code, 302)
+        mock_req_leave.assert_called_once_with(55, 4, "Bận thi cuối kỳ")
+
 
 if __name__ == "__main__":
     unittest.main()
