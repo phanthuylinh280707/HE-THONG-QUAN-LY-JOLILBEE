@@ -38,9 +38,12 @@ def dashboard():
         by_payment = report_model.get_revenue_by_payment_method(tu_ngay, den_ngay)
         low_alerts = inventory_model.list_low_stock_alerts(ref_date=alert_date)
         expiring_lots = inventory_model.list_expiring_lots(days=7, ref_date=alert_date)
+        monthly_comparison = report_model.get_monthly_revenue_comparison()
+        quarterly_comparison = report_model.get_quarterly_revenue_comparison()
     except AppDBError as exc:
         flash(exc.message, "danger")
         kpis, by_day, by_channel, top_products, top_combos, by_payment, low_alerts, expiring_lots = {}, [], [], [], [], [], [], []
+        monthly_comparison, quarterly_comparison = [], []
 
     period_totals = {
         "SoHoaDon": sum(int(r.get("SoHoaDon") or 0) for r in by_day),
@@ -64,6 +67,8 @@ def dashboard():
         by_payment=by_payment,
         low_alerts=low_alerts,
         expiring_lots=expiring_lots,
+        monthly_comparison=monthly_comparison,
+        quarterly_comparison=quarterly_comparison,
     )
 
 
@@ -85,9 +90,15 @@ def revenue():
         by_category = report_model.get_revenue_by_category(tu_ngay, den_ngay, channel_id=channel_id)
         by_payment = report_model.get_revenue_by_payment_method(tu_ngay, den_ngay, channel_id=channel_id)
         invoices = report_model.list_revenue_invoices(tu_ngay, den_ngay, channel_id=channel_id)
+        monthly_comparison = report_model.get_monthly_revenue_comparison(channel_id=channel_id)
+        quarterly_comparison = report_model.get_quarterly_revenue_comparison(channel_id=channel_id)
+        best_sellers = report_model.get_best_sellers(limit=8, tu_ngay=tu_ngay, den_ngay=den_ngay)
+        if not best_sellers:
+            best_sellers = report_model.get_best_sellers(limit=8)
     except AppDBError as exc:
         flash(exc.message, "danger")
         channels, by_period, by_channel, by_category, by_payment, invoices = [], [], [], [], [], []
+        monthly_comparison, quarterly_comparison, best_sellers = [], [], []
 
     total_hd = sum(int(r.get("SoHoaDon") or 0) for r in by_period)
     total_dt = sum(int(r.get("DoanhThu") or 0) for r in by_period)
@@ -113,6 +124,9 @@ def revenue():
         by_category=by_category,
         by_payment=by_payment,
         invoices=invoices,
+        monthly_comparison=monthly_comparison,
+        quarterly_comparison=quarterly_comparison,
+        best_sellers=best_sellers,
     )
 
 

@@ -190,6 +190,126 @@ def list_revenue_invoices(
     return query_all(sql, tuple(params))
 
 
+def compute_period_comparisons(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tính chênh lệch (VNĐ), tỷ lệ tăng/giảm (%) và xu hướng so với kỳ liền trước."""
+    enriched: list[dict[str, Any]] = []
+    prev_rev: int | None = None
+    for row in rows:
+        item = dict(row)
+        cur_rev = int(round(float(item.get("DoanhThu") or 0)))
+        item["DoanhThu"] = cur_rev
+        if prev_rev is None:
+            item["DoanhThuKyTruoc"] = None
+            item["ChenhLech"] = None
+            item["TyLeTangTruongPct"] = None
+            item["XuHuong"] = "base"
+            item["NhanXuHuong"] = "Kỳ gốc"
+        else:
+            diff = cur_rev - prev_rev
+            pct = round((diff / prev_rev) * 100, 1) if prev_rev > 0 else (100.0 if cur_rev > 0 else 0.0)
+            item["DoanhThuKyTruoc"] = prev_rev
+            item["ChenhLech"] = diff
+            item["TyLeTangTruongPct"] = pct
+            if diff > 0:
+                item["XuHuong"] = "up"
+                item["NhanXuHuong"] = "Tăng"
+            elif diff < 0:
+                item["XuHuong"] = "down"
+                item["NhanXuHuong"] = "Giảm"
+            else:
+                item["XuHuong"] = "flat"
+                item["NhanXuHuong"] = "Không đổi"
+        enriched.append(item)
+        prev_rev = cur_rev
+    return enriched
+
+
+def get_monthly_revenue_comparison(channel_id: int | None = None) -> list[dict[str, Any]]:
+    """Bảng so sánh doanh thu tất cả các tháng theo thứ tự thời gian (kèm tăng/giảm so với tháng trước)."""
+    channel_filter = "WHERE dh.MaKenh = ?" if channel_id is not None else ""
+    params: tuple[Any, ...] = (channel_id,) if channel_id is not None else ()
+    sql = f"""
+        SELECT FORMAT(hd.NgayLap, 'MM/yyyy') AS KyBaoCao,
+               YEAR(hd.NgayLap) AS Nam,
+               MONTH(hd.NgayLap) AS KySo,
+               COUNT(*) AS SoHoaDon,
+               SUM(hd.TongTienHang) AS TongTienHang,
+               SUM(hd.TienGiamGia) AS TongGiamGia,
+               SUM(hd.PhiGiaoHang) AS TongPhiGiao,
+               SUM(hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS DoanhThu
+        FROM HOADON hd
+        JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+        {channel_filter}
+        GROUP BY YEAR(hd.NgayLap), MONTH(hd.NgayLap), FORMAT(hd.NgayLap, 'MM/yyyy')
+        ORDER BY Nam ASC, KySo ASC
+    """
+    return compute_period_comparisons(query_all(sql, params))
+
+
+def get_quarterly_revenue_comparison(channel_id: int | None = None) -> list[dict[str, Any]]:
+    """Bảng so sánh doanh thu tất cả các quý theo thứ tự thời gian (kèm tăng/giảm so với quý trước)."""
+    channel_filter = "WHERE dh.MaKenh = ?" if channel_id is not None else ""
+    params: tuple[Any, ...] = (channel_id,) if channel_id is not None else ()
+    sql = f"""
+        SELECT CONCAT(N'Quý ', DATEPART(QUARTER, hd.NgayLap), '/', YEAR(hd.NgayLap)) AS KyBaoCao,
+               YEAR(hd.NgayLap) AS Nam,
+               DATEPART(QUARTER, hd.NgayLap) AS KySo,
+               COUNT(*) AS SoHoaDon,
+               SUM(hd.TongTienHang) AS TongTienHang,
+               SUM(hd.TienGiamGia) AS TongGiamGia,
+               SUM(hd.PhiGiaoHang) AS TongPhiGiao,
+               SUM(hd.TongTienHang - hd.TienGiamGia + ISNULL(hd.TienThueVAT, 0) + hd.PhiGiaoHang) AS DoanhThu
+        FROM HOADON hd
+        JOIN DONHANG dh ON dh.MaDonHang = hd.MaDonHang
+        {channel_filter}
+        GROUP BY YEAR(hd.NgayLap), DATEPART(QUARTER, hd.NgayLap)
+        ORDER BY Nam ASC, KySo ASC
+    """
+    return compute_period_comparisons(query_all(sql, params))
+
+
+def get_best_sellers(
+    limit: int = 8,
+    tu_ngay: str | None = None,
+    den_ngay: str | None = None,
+    only_active: bool = False,
+) -> list[dict[str, Any]]:
+    """Trả về danh sách các món BEST SELLER bán chạy nhất (kèm ảnh, giá, số lượng bán & tỷ trọng)."""
+    where_parts = ["dh.TrangThaiDon <> N'Đã hủy'"]
+    params: list[Any] = [int(limit)]
+    if only_active:
+        where_parts.append("sp.TrangThai = N'Đang bán'")
+    if tu_ngay and den_ngay:
+        where_parts.append("dh.NgayDat >= ? AND dh.NgayDat < DATEADD(DAY, 1, CAST(? AS DATE))")
+        params.extend([tu_ngay, den_ngay])
+
+    where_sql = " AND ".join(where_parts)
+    rows = query_all(
+        f"""
+        SELECT TOP (?) sp.MaSP, sp.TenSP, sp.DonGia, sp.DonViTinh, sp.HinhAnh, sp.MoTa,
+               l.TenLoaiSP,
+               SUM(ct.SoLuong) AS TongSoLuong,
+               SUM(ct.SoLuong * ct.DonGiaBan) AS DoanhThu,
+               COUNT(DISTINCT ct.MaDonHang) AS SoDonChuaMon
+        FROM CT_DONHANG ct
+        JOIN DONHANG dh ON dh.MaDonHang = ct.MaDonHang
+        JOIN SANPHAM sp ON sp.MaSP = ct.MaSP
+        JOIN LOAISP l   ON l.MaLoaiSP = sp.MaLoaiSP
+        WHERE {where_sql}
+        GROUP BY sp.MaSP, sp.TenSP, sp.DonGia, sp.DonViTinh, sp.HinhAnh, sp.MoTa, l.TenLoaiSP
+        ORDER BY TongSoLuong DESC, DoanhThu DESC
+        """,
+        tuple(params),
+    )
+    total_rev = sum(int(r.get("DoanhThu") or 0) for r in rows)
+    total_qty = sum(int(r.get("TongSoLuong") or 0) for r in rows)
+    for idx, r in enumerate(rows, start=1):
+        r["Hang"] = idx
+        r["TyLeDoanhThuPct"] = round((int(r.get("DoanhThu") or 0) / total_rev) * 100, 1) if total_rev > 0 else 0.0
+        r["TyLeSoLuongPct"] = round((int(r.get("TongSoLuong") or 0) / total_qty) * 100, 1) if total_qty > 0 else 0.0
+    return rows
+
+
 def get_top_selling_products(tu_ngay: str, den_ngay: str, limit: int = 5) -> list[dict[str, Any]]:
     return query_all(
         """

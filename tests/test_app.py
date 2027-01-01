@@ -147,6 +147,7 @@ class JollibeeWebTests(unittest.TestCase):
 
     # --- 5. Giao diện công khai & Giỏ hàng ---
 
+    @patch("models.report_model.get_best_sellers", return_value=[])
     @patch("models.customer_model.list_public_reviews", return_value=[])
     @patch("models.customer_model.get_rating_summary", return_value={"TongDanhGia": 0, "DiemTrungBinh": 0.0, "Breakdown": [(5, 0, 0)]})
     @patch("models.menu_model.list_invoice_promotions", return_value=[])
@@ -230,6 +231,9 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertIn("1882012", csv_text)
         self.assertIn("GrabFood", csv_text)
 
+    @patch("models.report_model.get_best_sellers", return_value=[])
+    @patch("models.report_model.get_quarterly_revenue_comparison", return_value=[])
+    @patch("models.report_model.get_monthly_revenue_comparison", return_value=[])
     @patch("models.report_model.list_revenue_invoices", return_value=[])
     @patch("models.report_model.get_revenue_by_payment_method", return_value=[])
     @patch("models.report_model.get_revenue_by_category", return_value=[])
@@ -282,6 +286,8 @@ class JollibeeWebTests(unittest.TestCase):
             report_model.get_revenue_by_period("2026-12-01", "2026-11-01")
         self.assertEqual(ctx.exception.code, 50030)
 
+    @patch("models.report_model.get_quarterly_revenue_comparison", return_value=[])
+    @patch("models.report_model.get_monthly_revenue_comparison", return_value=[])
     @patch("models.inventory_model.list_expiring_lots", return_value=[])
     @patch("models.inventory_model.list_low_stock_alerts", return_value=[])
     @patch("models.report_model.get_revenue_by_payment_method", return_value=[])
@@ -1592,6 +1598,35 @@ class JollibeeWebTests(unittest.TestCase):
         res_vip = self.client.post("/api/chat", json={"message": "Đặt tiệc phòng VIP báo giá thế nào?"})
         self.assertEqual(res_vip.status_code, 200)
         self.assertIn("VIP", res_vip.get_json()["reply"])
+
+    # --- 18. So sánh doanh thu các Tháng / các Quý (Tăng / Giảm) & Món Best Seller ---
+
+    def test_period_revenue_comparison_up_down_and_best_sellers(self) -> None:
+        from models.report_model import compute_period_comparisons
+
+        series = [
+            {"KyBaoCao": "Quý 1/2026", "SoHoaDon": 20, "DoanhThu": 10000000},
+            {"KyBaoCao": "Quý 2/2026", "SoHoaDon": 30, "DoanhThu": 15000000},
+            {"KyBaoCao": "Quý 3/2026", "SoHoaDon": 24, "DoanhThu": 12000000},
+            {"KyBaoCao": "Quý 4/2026", "SoHoaDon": 24, "DoanhThu": 12000000},
+        ]
+        comp = compute_period_comparisons(series)
+        self.assertEqual(comp[0]["XuHuong"], "base")
+        self.assertIsNone(comp[0]["ChenhLech"])
+
+        # Q2 tăng +5.000.000đ (+50.0%)
+        self.assertEqual(comp[1]["XuHuong"], "up")
+        self.assertEqual(comp[1]["ChenhLech"], 5000000)
+        self.assertEqual(comp[1]["TyLeTangTruongPct"], 50.0)
+
+        # Q3 giảm -3.000.000đ (-20.0%)
+        self.assertEqual(comp[2]["XuHuong"], "down")
+        self.assertEqual(comp[2]["ChenhLech"], -3000000)
+        self.assertEqual(comp[2]["TyLeTangTruongPct"], -20.0)
+
+        # Q4 không đổi (0%)
+        self.assertEqual(comp[3]["XuHuong"], "flat")
+        self.assertEqual(comp[3]["TyLeTangTruongPct"], 0.0)
 
 
 if __name__ == "__main__":

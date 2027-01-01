@@ -84,6 +84,70 @@
     </div>
 </div>
 
+<!-- So sánh Tăng/Giảm Doanh thu các Quý & Tháng -->
+{% if quarterly_comparison or monthly_comparison %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-primary"><i class="bi bi-bar-chart-steps"></i> So sánh Doanh thu theo Quý (Tăng / Giảm)</span>
+                <a href="{{ url_for('report.revenue', tu_ngay=tu_ngay, den_ngay=den_ngay) }}" class="small text-danger text-decoration-none fw-semibold">Xem chi tiết →</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr><th>Quý</th><th class="text-center">Số HĐ</th><th class="text-end">Doanh thu</th><th class="text-center">So quý trước</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for q in quarterly_comparison %}
+                        <tr>
+                            <td class="fw-bold">{{ q.KyBaoCao }}</td>
+                            <td class="text-center">{{ q.SoHoaDon }}</td>
+                            <td class="text-end fw-semibold">{{ q.DoanhThu|vnd }}</td>
+                            <td class="text-center">
+                                {% if q.XuHuong == 'up' %}<span class="badge bg-success">▲ +{{ q.TyLeTangTruongPct }}%</span>
+                                {% elif q.XuHuong == 'down' %}<span class="badge bg-danger">▼ {{ q.TyLeTangTruongPct }}%</span>
+                                {% else %}<span class="badge bg-light text-muted border">Kỳ gốc</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-danger"><i class="bi bi-graph-up-arrow"></i> So sánh Doanh thu các Tháng gần nhất</span>
+                <a href="{{ url_for('report.revenue', tu_ngay=tu_ngay, den_ngay=den_ngay, group_by='month') }}" class="small text-danger text-decoration-none fw-semibold">Biểu đồ tháng →</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr><th>Tháng</th><th class="text-center">Số HĐ</th><th class="text-end">Doanh thu</th><th class="text-center">So tháng trước</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for m in monthly_comparison[-6:] %}
+                        <tr>
+                            <td class="fw-bold">{{ m.KyBaoCao }}</td>
+                            <td class="text-center">{{ m.SoHoaDon }}</td>
+                            <td class="text-end fw-semibold text-danger">{{ m.DoanhThu|vnd }}</td>
+                            <td class="text-center">
+                                {% if m.XuHuong == 'up' %}<span class="badge bg-success">▲ +{{ m.TyLeTangTruongPct }}%</span>
+                                {% elif m.XuHuong == 'down' %}<span class="badge bg-danger">▼ {{ m.TyLeTangTruongPct }}%</span>
+                                {% else %}<span class="badge bg-light text-muted border">Kỳ gốc</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Bảng doanh thu chi tiết & Top 5 món bán chạy -->
 <div class="row g-4 mb-4">
     <div class="col-lg-7">
@@ -123,14 +187,18 @@
 
     <div class="col-lg-5">
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-            <div class="card-header bg-white fw-bold">Top 5 sản phẩm bán chạy nhất</div>
+            <div class="card-header bg-white fw-bold"><i class="bi bi-fire text-danger"></i> Top 5 món BEST SELLER bán chạy nhất</div>
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0 small">
                     <thead class="table-light"><tr><th>#</th><th>Sản phẩm</th><th class="text-center">SL bán</th><th class="text-end">Doanh thu</th></tr></thead>
                     <tbody>
                         {% for p in top_products %}
                         <tr>
-                            <td class="fw-bold text-danger">{{ loop.index }}</td>
+                            <td class="fw-bold text-danger">
+                                {% if loop.index == 1 %}<span class="badge bg-danger text-warning">🔥 #1</span>
+                                {% elif loop.index <= 3 %}<span class="badge bg-warning text-dark">#{{ loop.index }}</span>
+                                {% else %}{{ loop.index }}{% endif %}
+                            </td>
                             <td><strong>{{ p.TenSP }}</strong><div class="text-muted">{{ p.TenLoaiSP }}</div></td>
                             <td class="text-center fw-bold">{{ p.TongSoLuong }}</td>
                             <td class="text-end fw-semibold">{{ p.DoanhThu|vnd }}</td>

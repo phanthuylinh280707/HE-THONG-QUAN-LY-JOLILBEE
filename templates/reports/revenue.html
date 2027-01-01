@@ -117,6 +117,188 @@
     </div>
 </div>
 
+<!-- 0. SO SÁNH DOANH THU GIỮA CÁC THÁNG & CÁC QUÝ (TĂNG / GIẢM) -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-graph-up-arrow text-warning"></i> So sánh Doanh thu theo các Tháng (Tăng / Giảm)</span>
+                <span class="badge bg-warning text-dark">{{ monthly_comparison|length }} tháng</span>
+            </div>
+            <div class="p-3 border-bottom no-print">
+                <canvas id="revMonthlyCompareChart" height="125"></canvas>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Tháng</th>
+                            <th class="text-center">Số HĐ</th>
+                            <th class="text-end">Doanh thu</th>
+                            <th class="text-end">So tháng trước</th>
+                            <th class="text-center">Tăng / Giảm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in monthly_comparison %}
+                        <tr>
+                            <td class="fw-bold">{{ m.KyBaoCao }}</td>
+                            <td class="text-center">{{ m.SoHoaDon }}</td>
+                            <td class="text-end fw-semibold text-danger">{{ m.DoanhThu|vnd }}</td>
+                            <td class="text-end">
+                                {% if m.ChenhLech is none %}
+                                    <span class="text-muted">—</span>
+                                {% elif m.ChenhLech > 0 %}
+                                    <span class="text-success fw-semibold">+{{ m.ChenhLech|vnd }}</span>
+                                {% elif m.ChenhLech < 0 %}
+                                    <span class="text-danger fw-semibold">{{ m.ChenhLech|vnd }}</span>
+                                {% else %}
+                                    <span class="text-muted">0 đ</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                {% if m.XuHuong == 'up' %}
+                                    <span class="badge bg-success"><i class="bi bi-arrow-up-right"></i> +{{ m.TyLeTangTruongPct }}%</span>
+                                {% elif m.XuHuong == 'down' %}
+                                    <span class="badge bg-danger"><i class="bi bi-arrow-down-right"></i> {{ m.TyLeTangTruongPct }}%</span>
+                                {% elif m.XuHuong == 'flat' %}
+                                    <span class="badge bg-secondary">0%</span>
+                                {% else %}
+                                    <span class="badge bg-light text-muted border">Kỳ gốc</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">Chưa có dữ liệu doanh thu theo tháng.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-bar-chart-steps text-warning"></i> So sánh Doanh thu theo các Quý (Tăng / Giảm)</span>
+                <span class="badge bg-warning text-dark">{{ quarterly_comparison|length }} quý</span>
+            </div>
+            <div class="p-3 border-bottom no-print">
+                <canvas id="revQuarterlyCompareChart" height="125"></canvas>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Quý</th>
+                            <th class="text-center">Số HĐ</th>
+                            <th class="text-end">Doanh thu</th>
+                            <th class="text-end">So quý trước</th>
+                            <th class="text-center">Tăng / Giảm</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for q in quarterly_comparison %}
+                        <tr>
+                            <td class="fw-bold">{{ q.KyBaoCao }}</td>
+                            <td class="text-center">{{ q.SoHoaDon }}</td>
+                            <td class="text-end fw-semibold text-primary">{{ q.DoanhThu|vnd }}</td>
+                            <td class="text-end">
+                                {% if q.ChenhLech is none %}
+                                    <span class="text-muted">—</span>
+                                {% elif q.ChenhLech > 0 %}
+                                    <span class="text-success fw-semibold">+{{ q.ChenhLech|vnd }}</span>
+                                {% elif q.ChenhLech < 0 %}
+                                    <span class="text-danger fw-semibold">{{ q.ChenhLech|vnd }}</span>
+                                {% else %}
+                                    <span class="text-muted">0 đ</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                {% if q.XuHuong == 'up' %}
+                                    <span class="badge bg-success"><i class="bi bi-arrow-up-right"></i> +{{ q.TyLeTangTruongPct }}%</span>
+                                {% elif q.XuHuong == 'down' %}
+                                    <span class="badge bg-danger"><i class="bi bi-arrow-down-right"></i> {{ q.TyLeTangTruongPct }}%</span>
+                                {% elif q.XuHuong == 'flat' %}
+                                    <span class="badge bg-secondary">0%</span>
+                                {% else %}
+                                    <span class="badge bg-light text-muted border">Kỳ gốc</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">Chưa có dữ liệu doanh thu theo quý.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- XẾP HẠNG CÁC MÓN BEST SELLER BÁN CHẠY NHẤT -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-warning bg-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-bold text-danger"><i class="bi bi-fire"></i> Bảng xếp hạng các món BEST SELLER bán chạy nhất</span>
+        <span class="small text-muted">Sắp xếp theo tổng số phần đã bán và doanh thu đóng góp</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th style="width:95px">Hạng</th>
+                    <th>Món ăn Best Seller</th>
+                    <th>Nhóm món</th>
+                    <th class="text-end">Đơn giá</th>
+                    <th class="text-center">Đã bán</th>
+                    <th class="text-end">Doanh thu món</th>
+                    <th style="width:170px">Tỷ trọng DT</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bs in best_sellers %}
+                <tr class="{{ 'table-warning bg-opacity-25' if bs.Hang <= 3 else '' }}">
+                    <td>
+                        {% if bs.Hang == 1 %}
+                            <span class="badge bg-danger text-warning fw-bold">🔥 #1 BEST</span>
+                        {% elif bs.Hang == 2 %}
+                            <span class="badge bg-warning text-dark fw-bold">🥈 #2 BEST</span>
+                        {% elif bs.Hang == 3 %}
+                            <span class="badge bg-primary fw-bold">🥉 #3 BEST</span>
+                        {% else %}
+                            <span class="badge bg-light text-dark border">#{{ bs.Hang }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <img src="{{ bs.HinhAnh|img_url }}" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/food-placeholder.svg') }}';" alt="{{ bs.TenSP }}" class="rounded-2 border" style="width:40px;height:40px;object-fit:cover;">
+                            <div>
+                                <div class="fw-bold text-dark">{{ bs.TenSP }}</div>
+                                <div class="text-muted" style="font-size:0.74rem;">Xuất hiện trong {{ bs.SoDonChuaMon }} đơn hàng</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td><span class="badge bg-light text-dark border">{{ bs.TenLoaiSP }}</span></td>
+                    <td class="text-end">{{ bs.DonGia|vnd }}</td>
+                    <td class="text-center"><span class="badge bg-danger fs-6">{{ bs.TongSoLuong|num }}</span></td>
+                    <td class="text-end fw-bold text-danger">{{ bs.DoanhThu|vnd }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1" style="height:8px;">
+                                <div class="progress-bar bg-danger" style="width:{{ bs.TyLeDoanhThuPct }}%"></div>
+                            </div>
+                            <span class="fw-semibold" style="min-width:42px;">{{ bs.TyLeDoanhThuPct }}%</span>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-3">Chưa có dữ liệu món bán chạy.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <!-- 1. Doanh thu theo kỳ -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
     <div class="card-header bg-white fw-bold">1. Bảng tổng hợp doanh thu theo kỳ ({{ tu_ngay }} → {{ den_ngay }})</div>
@@ -292,6 +474,40 @@ if (document.getElementById("revCatChart")) {
             datasets: [{ data: cValues, backgroundColor: ["#c8102e", "#ffc72c", "#0d6efd", "#198754", "#6f42c1", "#fd7e14", "#20c997", "#6c757d"] }]
         },
         options: { responsive: true, plugins: { legend: { position: "bottom" } } }
+    });
+}
+const mLabels = {{ monthly_comparison|map(attribute='KyBaoCao')|list|tojson }};
+const mValues = {{ monthly_comparison|map(attribute='DoanhThu')|list|tojson }};
+const mColors = [{% for m in monthly_comparison %}"{{ '#198754' if m.XuHuong == 'up' else ('#dc3545' if m.XuHuong == 'down' else '#0d6efd') }}"{% if not loop.last %},{% endif %}{% endfor %}];
+if (document.getElementById("revMonthlyCompareChart") && mLabels.length) {
+    new Chart(document.getElementById("revMonthlyCompareChart"), {
+        type: "bar",
+        data: {
+            labels: mLabels,
+            datasets: [{ label: "Doanh thu tháng (VNĐ)", data: mValues, backgroundColor: mColors, borderRadius: 6 }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { callback: (v) => Number(v).toLocaleString("vi-VN") + " đ" } } }
+        }
+    });
+}
+const qLabels = {{ quarterly_comparison|map(attribute='KyBaoCao')|list|tojson }};
+const qValues = {{ quarterly_comparison|map(attribute='DoanhThu')|list|tojson }};
+const qColors = [{% for q in quarterly_comparison %}"{{ '#198754' if q.XuHuong == 'up' else ('#dc3545' if q.XuHuong == 'down' else '#0d6efd') }}"{% if not loop.last %},{% endif %}{% endfor %}];
+if (document.getElementById("revQuarterlyCompareChart") && qLabels.length) {
+    new Chart(document.getElementById("revQuarterlyCompareChart"), {
+        type: "bar",
+        data: {
+            labels: qLabels,
+            datasets: [{ label: "Doanh thu quý (VNĐ)", data: qValues, backgroundColor: qColors, borderRadius: 8 }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { callback: (v) => Number(v).toLocaleString("vi-VN") + " đ" } } }
+        }
     });
 }
 </script>

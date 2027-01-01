@@ -8,7 +8,7 @@ from typing import Any
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 
 from config import DEFAULT_VAT_RATE, FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
-from models import auth_model, billing_model, customer_model, menu_model, order_model, party_model, table_model
+from models import auth_model, billing_model, customer_model, menu_model, order_model, party_model, report_model, table_model
 from utils.auth import current_user
 from utils.chatbot import answer_customer_chat
 from utils.db import AppDBError
@@ -76,9 +76,10 @@ def home():
         combos = menu_model.list_combos(only_active=True)[:6]
         promotions = menu_model.list_promotions(only_active=True)
         tet_vouchers = evaluate_invoice_promotions(menu_model.list_invoice_promotions(), 10**9)
+        best_sellers = report_model.get_best_sellers(limit=4, only_active=True)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        categories, all_active_products, products, combos, promotions, tet_vouchers = [], [], [], [], [], []
+        categories, all_active_products, products, combos, promotions, tet_vouchers, best_sellers = [], [], [], [], [], [], []
     return render_template(
         "public/home.html",
         categories=categories,
@@ -87,6 +88,7 @@ def home():
         combos=combos,
         promotions=promotions,
         tet_vouchers=tet_vouchers,
+        best_sellers=best_sellers,
     )
 
 
@@ -103,9 +105,11 @@ def menu():
         products = menu_model.list_products(search=search, category_id=category_id, sort=sort, only_active=True)
         combos = menu_model.list_combos(search=search, only_active=True) if not category_id else []
         promotions = menu_model.list_promotions(only_active=True)
+        best_sellers = report_model.get_best_sellers(limit=6, only_active=True)
+        best_seller_map = {int(b["MaSP"]): int(b["Hang"]) for b in best_sellers}
     except AppDBError as exc:
         flash(exc.message, "danger")
-        categories, products, combos, promotions = [], [], [], []
+        categories, products, combos, promotions, best_sellers, best_seller_map = [], [], [], [], [], {}
 
     return render_template(
         "public/menu.html",
@@ -113,6 +117,8 @@ def menu():
         products=products,
         combos=combos,
         promotions=promotions,
+        best_sellers=best_sellers,
+        best_seller_map=best_seller_map,
         search=search,
         category_id=category_id,
         sort=sort,
