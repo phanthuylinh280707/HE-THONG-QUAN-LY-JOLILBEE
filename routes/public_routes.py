@@ -10,6 +10,7 @@ from flask import Blueprint, flash, jsonify, redirect, render_template, request,
 from config import DEFAULT_VAT_RATE, FEEDBACK_CHANNELS, FEEDBACK_TYPES, SERVICE_TYPES
 from models import auth_model, billing_model, customer_model, menu_model, order_model, party_model, table_model
 from utils.auth import current_user
+from utils.chatbot import answer_customer_chat
 from utils.db import AppDBError
 from utils.party import (
     DEPOSIT_PAYMENT_METHODS,
@@ -74,9 +75,10 @@ def home():
         products = all_active_products[:8]
         combos = menu_model.list_combos(only_active=True)[:6]
         promotions = menu_model.list_promotions(only_active=True)
+        tet_vouchers = evaluate_invoice_promotions(menu_model.list_invoice_promotions(), 10**9)
     except AppDBError as exc:
         flash(exc.message, "danger")
-        categories, all_active_products, products, combos, promotions = [], [], [], [], []
+        categories, all_active_products, products, combos, promotions, tet_vouchers = [], [], [], [], [], []
     return render_template(
         "public/home.html",
         categories=categories,
@@ -84,6 +86,7 @@ def home():
         all_products=all_active_products,
         combos=combos,
         promotions=promotions,
+        tet_vouchers=tet_vouchers,
     )
 
 
@@ -1113,3 +1116,14 @@ def vip_party_confirm_deposit(booking_id: int):
     except AppDBError as exc:
         flash(exc.message, "danger")
     return redirect(url_for("public.vip_party_detail", booking_id=booking_id))
+
+
+# --- Chatbox hỗ trợ khách hàng trực tiếp ---
+
+
+@public_bp.route("/api/chat", methods=["POST"])
+def api_chat():
+    """Trợ lý Chatbox trực tiếp cho khách hàng hỏi về thực đơn, mã Tết, đơn hàng, Phòng VIP & thanh toán."""
+    payload = request.get_json(silent=True) or {}
+    msg = (payload.get("message") or request.form.get("message") or "").strip()
+    return jsonify(answer_customer_chat(msg))

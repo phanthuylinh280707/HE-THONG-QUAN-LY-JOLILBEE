@@ -16,7 +16,7 @@ from config import (
     ROLE_CASHIER,
     ROLE_MANAGER,
 )
-from models import auth_model, customer_model, menu_model
+from models import auth_model, customer_model, menu_model, payroll_model
 from utils.auth import current_user, hash_password, role_required
 from utils.db import AppDBError
 from utils.exporters import build_weekly_schedule_excel
@@ -250,6 +250,7 @@ def toggle_combo(combo_id: int):
 def promotions():
     user = current_user()
     if request.method == "POST":
+        ma_code = (request.form.get("ma_code") or "").strip().upper()
         ten_km = (request.form.get("ten_km") or "").strip()
         loai_km = request.form.get("loai_km") or PROMO_TYPES[0]
         muc_raw = (request.form.get("muc_uu_dai") or "0").strip()
@@ -278,8 +279,9 @@ def promotions():
                     int(user["MaNhanVien"]),
                     trang_thai,
                     giam_toi_da=giam_toi_da,
+                    ma_code=ma_code or None,
                 )
-                flash(f"Đã tạo và duyệt chương trình khuyến mãi '{ten_km}'.", "success")
+                flash(f"Đã tạo và duyệt chương trình khuyến mãi '{ma_code or ten_km}'.", "success")
                 return redirect(url_for("admin.promotions"))
         except ValueError:
             flash("Mức ưu đãi phải là số hợp lệ.", "danger")
@@ -570,6 +572,19 @@ def delete_shift_assignment(pc_id: int):
         flash("Đã xóa lượt phân công khỏi thời khóa biểu.", "info")
     except AppDBError as exc:
         flash(exc.message, "danger")
+    return redirect(url_for("admin.shifts", week_start=week_start))
+
+
+@admin_bp.route("/shifts/<int:pc_id>/pay-type", methods=["POST"])
+@role_required(ROLE_MANAGER)
+def update_shift_pay_type(pc_id: int):
+    loai_cong = (request.form.get("loai_cong") or "Ca thường").strip()
+    week_start = (request.form.get("week_start") or "").strip() or None
+    try:
+        payroll_model.update_shift_pay_type(pc_id, loai_cong)
+        flash(f"Đã cập nhật hệ số lương ca sang '{loai_cong}'.", "success")
+    except (ValueError, AppDBError) as exc:
+        flash(str(exc), "danger")
     return redirect(url_for("admin.shifts", week_start=week_start))
 
 

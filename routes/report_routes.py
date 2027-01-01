@@ -5,10 +5,10 @@ from __future__ import annotations
 from flask import Blueprint, flash, redirect, render_template, request, send_file, url_for
 
 from config import ROLE_MANAGER
-from models import inventory_model, order_model, report_model
+from models import inventory_model, order_model, payroll_model, report_model
 from utils.auth import role_required
 from utils.db import AppDBError
-from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf
+from utils.exporters import build_revenue_csv, build_revenue_excel, build_revenue_pdf, build_staff_payroll_excel
 
 report_bp = Blueprint("report", __name__, url_prefix="/reports")
 
@@ -174,3 +174,51 @@ def export_csv():
     except AppDBError as exc:
         flash(exc.message, "danger")
         return redirect(url_for("report.revenue", tu_ngay=tu_ngay, den_ngay=den_ngay))
+
+
+@report_bp.route("/staff-payroll")
+@role_required(ROLE_MANAGER)
+def staff_payroll():
+    """Thống kê doanh thu theo từng nhân viên & Bảng lương - thưởng - phạt tháng (CHỈ QUẢN LÝ)."""
+    month_param = (request.args.get("month") or "").strip() or None
+    try:
+        data = payroll_model.get_monthly_staff_revenue_and_payroll(month_param)
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        m_key, s_iso, e_iso = payroll_model.resolve_month_bounds(month_param)
+        data = {
+            "month": m_key,
+            "start_date": s_iso,
+            "end_date": e_iso,
+            "rows": [],
+            "top_revenue": [],
+            "totals": {"TongDoanhThu": 0, "TongHoaDon": 0, "TongLuongCa": 0, "TongLuongX2": 0, "TongLuongX3": 0, "TongThuong": 0, "TongPhat": 0, "TongThucLinh": 0, "SoNVPhatNghi": 0},
+            "rules": {
+                "max_free_leaves": payroll_model.MAX_FREE_LEAVES_PER_MONTH,
+                "leave_penalty": payroll_model.LEAVE_PENALTY_PER_DAY,
+                "attendance_min_shifts": payroll_model.ATTENDANCE_MIN_SHIFTS,
+                "attendance_bonus": payroll_model.ATTENDANCE_BONUS_VND,
+                "commission_pct": int(payroll_model.REVENUE_COMMISSION_RATE * 100),
+            },
+        }
+    return render_template("reports/staff_payroll.html", data=data)
+
+
+@report_bp.route("/staff-payroll/export/excel")
+@role_required(ROLE_MANAGER)
+def export_staff_payroll_excel():
+    """Xuất Excel bảng doanh thu nhân viên & bảng lương tháng (CHỈ QUẢN LÝ)."""
+    month_param = (request.args.get("month") or "").strip() or None
+    try:
+        data = payroll_model.get_monthly_staff_revenue_and_payroll(month_param)
+        stream = build_staff_payroll_excel(data)
+        filename = f"BangLuong_DoanhThuNhanVien_Jollibee_{data['month']}.xlsx"
+        return send_file(
+            stream,
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    except AppDBError as exc:
+        flash(exc.message, "danger")
+        return redirect(url_for("report.staff_payroll", month=month_param))

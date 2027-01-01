@@ -459,3 +459,117 @@ def build_weekly_schedule_excel(timetable: dict[str, Any]) -> io.BytesIO:
     wb.save(stream)
     stream.seek(0)
     return stream
+
+
+def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
+    """Xuất Báo cáo Doanh thu từng nhân viên & Bảng lương - thưởng - phạt tháng (.xlsx, chỉ Quản lý)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "LuongThuongDoanhThuNV"
+
+    header_fill = PatternFill("solid", fgColor="C8102E")
+    total_fill = PatternFill("solid", fgColor="FFF3CD")
+    penalty_fill = PatternFill("solid", fgColor="FDE8E8")
+    header_font = Font(name="Arial", size=10, bold=True, color="FFFFFF")
+    title_font = Font(name="Arial", size=14, bold=True, color="C8102E")
+    bold_font = Font(name="Arial", size=10, bold=True)
+    normal_font = Font(name="Arial", size=9)
+    thin = Side(border_style="thin", color="CCCCCC")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    month_str = payroll_data["month"]
+    ws["A1"] = f"JOLLIBEE 156 NGUYỄN HUỆ, HUẾ — DOANH THU NHÂN VIÊN & BẢNG LƯƠNG THÁNG {month_str}"
+    ws["A1"].font = title_font
+    ws["A2"] = "Quy định: Tăng ca ×2 lương · Ngày lễ/Tết ×3 lương · Thưởng 2% doanh thu + chuyên cần 500.000đ · Phạt 200.000đ/buổi nghỉ vượt quá 2 buổi"
+    ws["A2"].font = bold_font
+
+    headers = [
+        "Nhân viên",
+        "Chức vụ",
+        "Lương/ca (đ)",
+        "Ca thường (×1)",
+        "Tăng ca (×2)",
+        "Lễ/Tết (×3)",
+        "Buổi nghỉ",
+        "Số HĐ",
+        "Doanh thu tháng (đ)",
+        "Tổng lương ca (đ)",
+        "Thưởng KPI & CC (đ)",
+        "Phạt nghỉ nhiều (đ)",
+        "Thực lĩnh (đ)",
+    ]
+    r = 4
+    for col_idx, text in enumerate(headers, start=1):
+        c = ws.cell(row=r, column=col_idx, value=text)
+        c.fill = header_fill
+        c.font = header_font
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = border
+    ws.row_dimensions[r].height = 28
+
+    for item in payroll_data.get("rows") or []:
+        r += 1
+        vals = [
+            item["HoTen"],
+            item["TenChucVu"],
+            item["LuongTheoCa"],
+            item["CaThuong"],
+            item["CaTangCaX2"],
+            item["CaLeTetX3"],
+            item["SoBuoiNghi"],
+            item["SoHoaDonLap"],
+            item["DoanhThuThang"],
+            item["TongLuongCa"],
+            item["TongThuong"],
+            item["PhatNghiNhieu"],
+            item["ThucLinh"],
+        ]
+        for col_idx, v in enumerate(vals, start=1):
+            c = ws.cell(row=r, column=col_idx, value=v)
+            c.font = bold_font if col_idx == 13 else normal_font
+            c.border = border
+            if item["PhatNghiNhieu"] > 0 and col_idx in (7, 12):
+                c.fill = penalty_fill
+            if col_idx in (3, 9, 10, 11, 12, 13):
+                c.number_format = "#,##0"
+                c.alignment = Alignment(horizontal="right")
+            elif col_idx in (4, 5, 6, 7, 8):
+                c.alignment = Alignment(horizontal="center")
+
+    r += 1
+    totals = payroll_data.get("totals") or {}
+    t_vals = [
+        "TỔNG CỘNG TOÀN CHI NHÁNH",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        totals.get("TongHoaDon", 0),
+        totals.get("TongDoanhThu", 0),
+        totals.get("TongLuongCa", 0),
+        totals.get("TongThuong", 0),
+        totals.get("TongPhat", 0),
+        totals.get("TongThucLinh", 0),
+    ]
+    for col_idx, v in enumerate(t_vals, start=1):
+        c = ws.cell(row=r, column=col_idx, value=v)
+        c.fill = total_fill
+        c.font = bold_font
+        c.border = border
+        if col_idx in (9, 10, 11, 12, 13):
+            c.number_format = "#,##0"
+            c.alignment = Alignment(horizontal="right")
+        elif col_idx == 8:
+            c.alignment = Alignment(horizontal="center")
+
+    widths = [24, 18, 14, 13, 13, 12, 11, 10, 20, 18, 18, 18, 20]
+    for idx, w in enumerate(widths, start=1):
+        col_letter = chr(ord("A") + idx - 1)
+        ws.column_dimensions[col_letter].width = w
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    stream.seek(0)
+    return stream

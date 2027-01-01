@@ -1,13 +1,17 @@
 :root {
     --jb-red: #c8102e;
-    --jb-red-dark: #9e0b22;
+    --jb-red-dark: #8e081d;
     --jb-yellow: #ffc72c;
-    --jb-cream: #fffaf3;
+    --jb-gold: #f59e0b;
+    --jb-cream: #fff9ef;
     --jb-dark: #231f20;
 }
 
 body {
     background-color: var(--jb-cream);
+    background-image:
+        radial-gradient(circle at 8% 12%, rgba(255, 199, 44, 0.14) 0%, transparent 28%),
+        radial-gradient(circle at 92% 8%, rgba(200, 16, 46, 0.08) 0%, transparent 26%);
     color: var(--jb-dark);
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
     min-height: 100vh;
@@ -19,9 +23,28 @@ main {
     flex: 1 0 auto;
 }
 
+/* Concept Tết 2027 — Dải băng chúc Xuân & Thanh điều hướng Đỏ – Vàng kim */
+.tet-ribbon {
+    background: linear-gradient(90deg, #7f091b 0%, #b91c1c 35%, #d97706 70%, #7f091b 100%);
+    color: #fff8dc;
+    font-size: 0.82rem;
+    border-bottom: 1px solid rgba(255, 215, 0, 0.45);
+}
+
+.tet-ribbon-code {
+    background: rgba(255, 199, 44, 0.22);
+    border: 1px dashed #ffd700;
+    color: #ffe57f;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
 .navbar-jollibee {
-    background: linear-gradient(90deg, var(--jb-red) 0%, #d91b38 100%);
-    box-shadow: 0 2px 10px rgba(200, 16, 46, 0.22);
+    background: linear-gradient(90deg, #9b0b21 0%, var(--jb-red) 55%, #b91c1c 100%);
+    border-bottom: 3px solid var(--jb-yellow);
+    box-shadow: 0 3px 14px rgba(155, 11, 33, 0.28);
 }
 
 .navbar-jollibee .navbar-brand {
@@ -321,11 +344,192 @@ main {
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
 }
 
+/* Thẻ khuyến mãi Tết 2027 & Cánh hoa mai/đào nhẹ nhàng */
+.tet-voucher-showcase {
+    background: linear-gradient(135deg, #fff5e1 0%, #fffbeb 55%, #ffe4e6 100%);
+    border: 1.5px solid #f59e0b;
+    border-radius: 1.2rem;
+}
+
+.tet-voucher-card {
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tet-voucher-card:hover:not(.tet-voucher-locked) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(200, 16, 46, 0.12);
+}
+
+.tet-voucher-locked {
+    background: #f3f4f6 !important;
+    border-style: dashed !important;
+    border-color: #9ca3af !important;
+    opacity: 0.78;
+}
+
+.tet-petals-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1010;
+}
+
+.tet-petal {
+    position: absolute;
+    top: -18px;
+    width: 11px;
+    height: 11px;
+    border-radius: 75% 15% 75% 15%;
+    opacity: 0.55;
+    animation: tetPetalFall linear infinite;
+}
+
+.tet-petal.mai {
+    background: radial-gradient(circle at 35% 35%, #fef08a, #f59e0b);
+}
+
+.tet-petal.dao {
+    background: radial-gradient(circle at 35% 35%, #fbcfe8, #f43f5e);
+}
+
+@keyframes tetPetalFall {
+    0% {
+        transform: translate3d(0, -10px, 0) rotate(0deg);
+        opacity: 0;
+    }
+    12% {
+        opacity: 0.62;
+    }
+    88% {
+        opacity: 0.45;
+    }
+    100% {
+        transform: translate3d(42px, 102vh, 0) rotate(320deg);
+        opacity: 0;
+    }
+}
+
+/* Chatbox Hỗ trợ khách hàng trực tiếp (góc phải dưới) */
+.jb-chat-launcher {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 1055;
+    border-radius: 999px;
+    padding: 0.7rem 1.15rem;
+    background: linear-gradient(135deg, #b91c1c 0%, var(--jb-red) 60%, #d97706 100%);
+    color: #fff;
+    border: 2px solid var(--jb-yellow);
+    box-shadow: 0 10px 26px rgba(185, 28, 28, 0.35);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.jb-chat-launcher:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 14px 30px rgba(185, 28, 28, 0.44);
+}
+
+.jb-chat-window {
+    position: fixed;
+    right: 22px;
+    bottom: 84px;
+    width: 370px;
+    max-width: calc(100vw - 24px);
+    height: 510px;
+    max-height: calc(100vh - 110px);
+    z-index: 1056;
+    background: #fff;
+    border-radius: 1.1rem;
+    border: 1.5px solid rgba(200, 16, 46, 0.25);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.jb-chat-header {
+    background: linear-gradient(90deg, #9b0b21 0%, var(--jb-red) 70%, #d97706 100%);
+    color: #fff;
+    padding: 0.8rem 1rem;
+}
+
+.jb-chat-messages {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 0.85rem;
+    background: #fffaf3;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.jb-chat-msg {
+    max-width: 86%;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.9rem;
+    font-size: 0.87rem;
+    line-height: 1.42;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.jb-chat-msg.bot {
+    align-self: flex-start;
+    background: #fff;
+    color: #1f2937;
+    border: 1px solid #f3d5a5;
+    border-bottom-left-radius: 0.25rem;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.jb-chat-msg.user {
+    align-self: flex-end;
+    background: var(--jb-red);
+    color: #fff;
+    border-bottom-right-radius: 0.25rem;
+}
+
+.jb-chat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.5rem 0.75rem;
+    background: #fff;
+    border-top: 1px solid #f1f5f9;
+}
+
+.jb-chat-chip {
+    font-size: 0.75rem;
+    border: 1px solid #fca5a5;
+    background: #fff5f5;
+    color: #991b1b;
+    border-radius: 999px;
+    padding: 0.22rem 0.6rem;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.jb-chat-chip:hover {
+    background: var(--jb-red);
+    color: #fff;
+    border-color: var(--jb-red);
+}
+
 @media print {
     .no-print,
     .navbar,
     .footer-jb,
-    .alert {
+    .alert,
+    .tet-ribbon,
+    .tet-petals-layer,
+    .jb-chat-launcher,
+    .jb-chat-window {
         display: none !important;
     }
     body {

@@ -324,19 +324,48 @@ def _has_giam_toi_da_column() -> bool:
     return bool(row and row.get("ColLen") is not None)
 
 
+def _has_ma_code_column() -> bool:
+    """Kiểm tra CSDL hiện tại đã có cột KHUYENMAI.MaCode hay chưa."""
+    row = query_one("SELECT COL_LENGTH('dbo.KHUYENMAI', 'MaCode') AS ColLen")
+    return bool(row and row.get("ColLen") is not None)
+
+
+def sync_expired_promotions() -> int:
+    """Tự động khóa các mã khuyến mãi đã hết hạn (NgayKetThuc < hôm nay) và mở mã đến ngày bắt đầu."""
+    locked = execute_write(
+        """
+        UPDATE KHUYENMAI
+        SET TrangThai = N'Đã kết thúc'
+        WHERE NgayKetThuc < CAST(GETDATE() AS DATE)
+          AND TrangThai <> N'Đã kết thúc'
+        """
+    )
+    execute_write(
+        """
+        UPDATE KHUYENMAI
+        SET TrangThai = N'Đang diễn ra'
+        WHERE CAST(GETDATE() AS DATE) BETWEEN NgayBatDau AND NgayKetThuc
+          AND TrangThai = N'Chưa bắt đầu'
+        """
+    )
+    return locked
+
+
 def list_promotions(only_active: bool = False) -> list[dict[str, Any]]:
-    where = "WHERE km.TrangThai = N'Đang diễn ra'" if only_active else ""
+    sync_expired_promotions()
+    where = "WHERE km.TrangThai = N'Đang diễn ra' AND CAST(GETDATE() AS DATE) BETWEEN km.NgayBatDau AND km.NgayKetThuc" if only_active else ""
     max_col = "km.GiamToiDa" if _has_giam_toi_da_column() else "CAST(NULL AS DECIMAL(12,0)) AS GiamToiDa"
+    code_col = "km.MaCode" if _has_ma_code_column() else "CAST(NULL AS VARCHAR(30)) AS MaCode"
     promos = query_all(
         f"""
-        SELECT km.MaKM, km.TenKM, km.LoaiKM, km.MucUuDai, km.DonViUuDai,
+        SELECT km.MaKM, {code_col}, km.TenKM, km.LoaiKM, km.MucUuDai, km.DonViUuDai,
                km.GiaTriDonToiThieu, {max_col}, km.NgayBatDau, km.NgayKetThuc,
                km.MaNhanVienDuyet, nv.HoTen AS NguoiDuyet, km.TrangThai
         FROM KHUYENMAI km
         JOIN NHANVIEN nv ON nv.MaNhanVien = km.MaNhanVienDuyet
         {where}
         ORDER BY CASE km.TrangThai WHEN N'Đang diễn ra' THEN 0 WHEN N'Chưa bắt đầu' THEN 1 ELSE 2 END,
-                 km.NgayBatDau DESC
+                 km.NgayBatDau DESC, km.MaKM DESC
         """
     )
     if not promos:
@@ -356,19 +385,23 @@ def list_promotions(only_active: bool = False) -> list[dict[str, Any]]:
         by_km.setdefault(int(d["MaKM"]), []).append(d)
     for km in promos:
         km["ChiTiet"] = by_km.get(int(km["MaKM"]), [])
+        if not km.get("MaCode"):
+            km["MaCode"] = f"KM{int(km['MaKM'])}"
     return promos
 
 
 def list_invoice_promotions() -> list[dict[str, Any]]:
-    """Danh sách khuyến mãi loại 'Giảm giá hóa đơn' để thu ngân và khách chọn khi lập hóa đơn."""
+    """Danh sách khuyến mãi loại 'Giảm giá hóa đơn' (tự khóa các mã hết hạn trước khi trả về)."""
+    sync_expired_promotions()
     max_col = "GiamToiDa" if _has_giam_toi_da_column() else "CAST(NULL AS DECIMAL(12,0)) AS GiamToiDa"
+    code_col = "MaCode" if _has_ma_code_column() else "CAST(NULL AS VARCHAR(30)) AS MaCode"
     return query_all(
         f"""
-        SELECT MaKM, TenKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, {max_col},
+        SELECT MaKM, {code_col}, TenKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, {max_col},
                NgayBatDau, NgayKetThuc, TrangThai
         FROM KHUYENMAI
         WHERE LoaiKM = N'Giảm giá hóa đơn'
-        ORDER BY CASE TrangThai WHEN N'Đang diễn ra' THEN 0 ELSE 1 END, MaKM
+        ORDER BY CASE TrangThai WHEN N'Đang diễn ra' THEN 0 WHEN N'Chưa bắt đầu' THEN 1 ELSE 2 END, MaKM DESC
         """
     )
 
@@ -384,8 +417,35 @@ def create_promotion(
     ma_nv_duyet: int,
     trang_thai: str,
     giam_toi_da: int | None = None,
+    ma_code: str | None = None,
 ) -> int:
-    if _has_giam_toi_da_column():
+    clean_code = (ma_code or "").strip().upper()[:30] or None
+    has_cap = _has_giam_toi_da_column()
+    has_code = _has_ma_code_column()
+    if has_cap and has_code:
+        sql = """
+            INSERT INTO KHUYENMAI
+                (MaCode, TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, GiamToiDa,
+                 NgayBatDau, NgayKetThuc, MaNhanVienDuyet, TrangThai)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        return execute_insert_identity(
+            sql,
+            (
+                clean_code,
+                ten_km,
+                loai_km,
+                muc_uu_dai,
+                don_vi,
+                gia_tri_toi_thieu,
+                giam_toi_da,
+                ngay_bat_dau,
+                ngay_ket_thuc,
+                ma_nv_duyet,
+                trang_thai,
+            ),
+        )
+    if has_cap:
         sql = """
             INSERT INTO KHUYENMAI
                 (TenKM, LoaiKM, MucUuDai, DonViUuDai, GiaTriDonToiThieu, GiamToiDa,

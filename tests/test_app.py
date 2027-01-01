@@ -149,6 +149,7 @@ class JollibeeWebTests(unittest.TestCase):
 
     @patch("models.customer_model.list_public_reviews", return_value=[])
     @patch("models.customer_model.get_rating_summary", return_value={"TongDanhGia": 0, "DiemTrungBinh": 0.0, "Breakdown": [(5, 0, 0)]})
+    @patch("models.menu_model.list_invoice_promotions", return_value=[])
     @patch("models.menu_model.list_promotions", return_value=[])
     @patch("models.menu_model.list_combos", return_value=[])
     @patch("models.menu_model.list_products", return_value=[])
@@ -1330,6 +1331,221 @@ class JollibeeWebTests(unittest.TestCase):
         res_lv = self.client.post("/my-shifts/55/leave", data={"ly_do_nghi": "Bận thi cuối kỳ"})
         self.assertEqual(res_lv.status_code, 302)
         mock_req_leave.assert_called_once_with(55, 4, "Bận thi cuối kỳ")
+
+    # --- 16. Doanh thu nhân viên, Bảng lương x1/x2/x3, Thưởng/Phạt & Phân quyền Quản lý ---
+
+    def test_payroll_computation_overtime_x2_holiday_x3_bonus_and_leave_penalty(self) -> None:
+        from models.payroll_model import compute_employee_payroll, detect_holiday
+
+        # Kiểm tra nhận diện ngày Lễ / Tết x3
+        self.assertTrue(detect_holiday(date(2027, 1, 1))[0])
+        self.assertTrue(detect_holiday(date(2027, 2, 6))[0])
+        self.assertFalse(detect_holiday(date(2027, 3, 15))[0])
+
+        # NV Thu ngân (250k/ca): 8 ca thường + 2 tăng ca x2 + 1 ngày lễ x3 = 11 ca, 0 nghỉ, doanh thu 6.000.000đ
+        # Lương ca: 8*250k + 2*500k + 1*750k = 3.750.000đ
+        # Thưởng chuyên cần: 500.000đ; Thưởng DT: 2% * 6tr (120k) + mốc 5tr (300k) = 420.000đ
+        p1 = compute_employee_payroll(
+            luong_theo_ca=250000,
+            ca_thuong=8,
+            ca_tang_ca_x2=2,
+            ca_le_tet_x3=1,
+            so_buoi_nghi=0,
+            doanh_thu_thang=6000000,
+        )
+        self.assertEqual(p1["TongCaLam"], 11)
+        self.assertEqual(p1["LuongCaThuong"], 2000000)
+        self.assertEqual(p1["LuongTangCaX2"], 1000000)
+        self.assertEqual(p1["LuongNgayLeX3"], 750000)
+        self.assertEqual(p1["TongLuongCa"], 3750000)
+        self.assertEqual(p1["ThuongChuyenCan"], 500000)
+        self.assertEqual(p1["ThuongDoanhThu"], 420000)
+        self.assertEqual(p1["PhatNghiNhieu"], 0)
+        self.assertEqual(p1["ThucLinh"], 4670000)
+
+        # NV nghỉ 4 buổi (> 2 buổi miễn phạt => vượt 2 buổi => phạt 400.000đ, không có thưởng chuyên cần)
+        p2 = compute_employee_payroll(
+            luong_theo_ca=220000,
+            ca_thuong=10,
+            ca_tang_ca_x2=0,
+            ca_le_tet_x3=0,
+            so_buoi_nghi=4,
+            doanh_thu_thang=0,
+        )
+        self.assertEqual(p2["ThuongChuyenCan"], 0)
+        self.assertEqual(p2["SoBuoiNghiVuot"], 2)
+        self.assertEqual(p2["PhatNghiNhieu"], 400000)
+        self.assertEqual(p2["ThucLinh"], 1800000)
+
+    @patch("models.payroll_model.update_shift_pay_type")
+    @patch("models.payroll_model.get_monthly_staff_revenue_and_payroll")
+    def test_staff_payroll_strict_manager_only_rbac_and_excel(self, mock_payroll, mock_pay_type) -> None:
+        mock_payroll.return_value = {
+            "month": "2027-01",
+            "start_date": "2027-01-01",
+            "end_date": "2027-01-31",
+            "rows": [
+                {
+                    "MaNhanVien": 2,
+                    "HoTen": "Trần Thị Mai",
+                    "TenDangNhap": "nv02",
+                    "TenChucVu": "Thu ngân",
+                    "LuongTheoCa": 250000,
+                    "SoDonTiepNhan": 18,
+                    "SoHoaDonLap": 18,
+                    "SoDonGiao": 0,
+                    "SoCaTrucThay": 0,
+                    "DoanhThuThang": 6000000,
+                    "TyLeDongGopPct": 100.0,
+                    "CaThuong": 8,
+                    "CaTangCaX2": 2,
+                    "CaLeTetX3": 1,
+                    "TongCaLam": 11,
+                    "SoBuoiNghi": 0,
+                    "LuongCaThuong": 2000000,
+                    "LuongTangCaX2": 1000000,
+                    "LuongNgayLeX3": 750000,
+                    "TongLuongCa": 3750000,
+                    "ThuongChuyenCan": 500000,
+                    "ThuongDoanhThu": 420000,
+                    "TongThuong": 920000,
+                    "SoBuoiNghiVuot": 0,
+                    "PhatNghiNhieu": 0,
+                    "ThucLinh": 4670000,
+                }
+            ],
+            "top_revenue": [
+                {"HoTen": "Trần Thị Mai", "TenChucVu": "Thu ngân", "DoanhThuThang": 6000000, "SoHoaDonLap": 18, "TyLeDongGopPct": 100.0}
+            ],
+            "totals": {
+                "TongDoanhThu": 6000000,
+                "TongHoaDon": 18,
+                "TongLuongCa": 3750000,
+                "TongLuongX2": 1000000,
+                "TongLuongX3": 750000,
+                "TongThuong": 920000,
+                "TongPhat": 0,
+                "TongThucLinh": 4670000,
+                "SoNVPhatNghi": 0,
+            },
+            "rules": {
+                "max_free_leaves": 2,
+                "leave_penalty": 200000,
+                "attendance_min_shifts": 10,
+                "attendance_bonus": 500000,
+                "commission_pct": 2,
+            },
+        }
+
+        # Chưa đăng nhập -> redirect login
+        self.assertEqual(self.client.get("/reports/staff-payroll").status_code, 302)
+
+        # Tất cả các vai trò không phải Quản lý đều bị chặn 403
+        for emp_id, role in [
+            (2, ROLE_CASHIER),
+            (4, ROLE_SERVER),
+            (6, ROLE_KITCHEN),
+            (8, ROLE_WAREHOUSE),
+        ]:
+            self._login_as(emp_id, "Nhân viên", role)
+            self.assertEqual(self.client.get("/reports/staff-payroll").status_code, 403)
+            self.assertEqual(self.client.get("/reports/staff-payroll/export/excel").status_code, 403)
+            self.assertEqual(self.client.post("/admin/shifts/10/pay-type", data={"loai_cong": "Tăng ca (x2)"}).status_code, 403)
+        mock_payroll.assert_not_called()
+        mock_pay_type.assert_not_called()
+
+        # Chỉ Quản lý được phép xem trang bảng lương & xuất Excel & cập nhật hệ số x2/x3
+        self._login_as(1, "Nguyễn Văn Hùng", ROLE_MANAGER)
+        res = self.client.get("/reports/staff-payroll?month=2027-01")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn("Trần Thị Mai", html)
+        self.assertIn("4.670.000 đ", html)
+
+        res_xls = self.client.get("/reports/staff-payroll/export/excel?month=2027-01")
+        self.assertEqual(res_xls.status_code, 200)
+        self.assertIn("spreadsheetml", res_xls.content_type)
+        wb = load_workbook(io.BytesIO(res_xls.data))
+        self.assertIn("LuongThuongDoanhThuNV", wb.sheetnames)
+
+        res_pt = self.client.post("/admin/shifts/10/pay-type", data={"loai_cong": "Tăng ca (x2)"})
+        self.assertEqual(res_pt.status_code, 302)
+        mock_pay_type.assert_called_once_with(10, "Tăng ca (x2)")
+
+    # --- 17. Mã khuyến mãi Tết 2027 rõ ràng, tự động khóa mã hết hạn & Chatbox trực tiếp ---
+
+    def test_tet_promo_clear_codes_and_auto_lock_expired(self) -> None:
+        from utils.promo import evaluate_invoice_promotions, resolve_promo_by_code_or_id
+
+        promos = [
+            {
+                "MaKM": 6,
+                "MaCode": "TET2027",
+                "TenKM": "Tết 2027 - Giảm 20% đơn từ 150.000đ",
+                "MucUuDai": 20,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 150000,
+                "GiamToiDa": 60000,
+                "NgayBatDau": date(2027, 1, 1),
+                "NgayKetThuc": date(2027, 2, 28),
+                "TrangThai": "Đang diễn ra",
+            },
+            {
+                "MaKM": 1,
+                "MaCode": "NOEL2026",
+                "TenKM": "Khuyến mãi Giáng sinh cũ",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "GiamToiDa": 50000,
+                "NgayBatDau": date(2026, 12, 1),
+                "NgayKetThuc": date(2026, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            },
+        ]
+        ev = evaluate_invoice_promotions(promos, 200000, today=date(2027, 1, 15))
+        self.assertEqual(ev[0]["MaCode"], "TET2027")
+        self.assertTrue(ev[0]["Eligible"])
+        self.assertFalse(ev[0]["AutoLocked"])
+        self.assertEqual(ev[0]["EstimatedDiscount"], 40000)
+
+        # Mã quá hạn -> tự động khóa (AutoLocked=True, Eligible=False)
+        self.assertEqual(ev[1]["MaCode"], "NOEL2026")
+        self.assertTrue(ev[1]["AutoLocked"])
+        self.assertFalse(ev[1]["Eligible"])
+        self.assertIn("tự động khóa", ev[1]["Reason"].lower())
+
+        found, err = resolve_promo_by_code_or_id(ev, promo_code="tet2027")
+        self.assertIsNone(err)
+        self.assertEqual(found["MaKM"], 6)
+
+    @patch(
+        "models.menu_model.list_invoice_promotions",
+        return_value=[
+            {
+                "MaKM": 6,
+                "MaCode": "TET2027",
+                "TenKM": "Khai Xuân 2027 - Giảm 20%",
+                "MucUuDai": 20,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 150000,
+                "GiamToiDa": 60000,
+                "NgayBatDau": date(2027, 1, 1),
+                "NgayKetThuc": date(2027, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            }
+        ],
+    )
+    def test_customer_chatbox_api_endpoint(self, _m_promos) -> None:
+        res = self.client.post("/api/chat", json={"message": "Cho hỏi mã khuyến mãi Tết 2027"})
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertIn("TET2027", data["reply"])
+        self.assertTrue(len(data["links"]) >= 1)
+
+        res_vip = self.client.post("/api/chat", json={"message": "Đặt tiệc phòng VIP báo giá thế nào?"})
+        self.assertEqual(res_vip.status_code, 200)
+        self.assertIn("VIP", res_vip.get_json()["reply"])
 
 
 if __name__ == "__main__":

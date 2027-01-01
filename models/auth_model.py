@@ -214,12 +214,24 @@ def assign_shift(
     trang_thai_ca: str = "Đi làm",
     ghi_chu: str | None = None,
 ) -> int:
+    from models.payroll_model import detect_holiday
+
+    he_so = 1.0
+    loai_cong = "Ca thường"
+    try:
+        is_holiday, _holiday_name = detect_holiday(date.fromisoformat(str(ngay_lam)[:10]))
+        if is_holiday:
+            he_so = 3.0
+            loai_cong = "Ngày lễ / Tết (x3)"
+    except ValueError:
+        pass
+
     return execute_insert_identity(
         """
-        INSERT INTO PHANCONG_CA (MaNhanVien, MaCa, NgayLam, LaTruongCa, TrangThaiCa, GhiChu)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO PHANCONG_CA (MaNhanVien, MaCa, NgayLam, LaTruongCa, TrangThaiCa, HeSoLuong, LoaiCong, GhiChu)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (ma_nv, ma_ca, ngay_lam, 1 if la_truong_ca else 0, trang_thai_ca, (ghi_chu or "").strip() or None),
+        (ma_nv, ma_ca, ngay_lam, 1 if la_truong_ca else 0, trang_thai_ca, he_so, loai_cong, (ghi_chu or "").strip() or None),
     )
 
 
@@ -255,11 +267,16 @@ def generate_weekly_schedule(week_start_str: str | None = None) -> int:
         ("Nhân viên giao hàng", False),
     ]
 
+    from models.payroll_model import detect_holiday
+
     inserted = 0
     num_shifts = len(shifts)
     with db_cursor(commit=True) as cur:
         for day_idx, day in enumerate(week["days"]):
             ngay_iso = day["iso"]
+            is_holiday, _holiday_name = detect_holiday(day["date"])
+            he_so = 3.0 if is_holiday else 1.0
+            loai_cong = "Ngày lễ / Tết (x3)" if is_holiday else "Ca thường"
             for shift_idx, ca in enumerate(shifts):
                 ma_ca = int(ca["MaCa"])
                 slot_seq = day_idx * num_shifts + shift_idx
@@ -277,10 +294,10 @@ def generate_weekly_schedule(week_start_str: str | None = None) -> int:
                         continue
                     cur.execute(
                         """
-                        INSERT INTO PHANCONG_CA (MaNhanVien, MaCa, NgayLam, LaTruongCa, TrangThaiCa)
-                        VALUES (?, ?, ?, ?, N'Đi làm')
+                        INSERT INTO PHANCONG_CA (MaNhanVien, MaCa, NgayLam, LaTruongCa, TrangThaiCa, HeSoLuong, LoaiCong)
+                        VALUES (?, ?, ?, ?, N'Đi làm', ?, ?)
                         """,
-                        (ma_nv, ma_ca, ngay_iso, 1 if is_leader else 0),
+                        (ma_nv, ma_ca, ngay_iso, 1 if is_leader else 0, he_so, loai_cong),
                     )
                     inserted += 1
     return inserted
@@ -294,6 +311,8 @@ def get_weekly_timetable(week_start_str: str | None = None) -> dict[str, Any]:
         """
         SELECT pc.MaPhanCong, pc.NgayLam, pc.LaTruongCa,
                ISNULL(pc.TrangThaiCa, N'Đi làm') AS TrangThaiCa,
+               ISNULL(pc.HeSoLuong, 1.0) AS HeSoLuong,
+               ISNULL(pc.LoaiCong, N'Ca thường') AS LoaiCong,
                pc.MaNhanVienThayThe, pc.GhiChu,
                nv.MaNhanVien, nv.HoTen, cv.TenChucVu, cv.MaChucVu,
                nvt.HoTen AS TenNguoiThayThe,

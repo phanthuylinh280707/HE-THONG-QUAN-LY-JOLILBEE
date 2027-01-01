@@ -15,11 +15,11 @@
                     <div class="row align-items-center g-4">
                         <div class="col-lg-7">
                             <span class="badge bg-warning text-dark mb-2 px-3 py-2 fw-bold shadow-sm">
-                                <i class="bi bi-geo-alt-fill"></i> CHI NHÁNH 156 NGUYỄN HUỆ, HUẾ
+                                🌸 XUÂN 2027 — JOLLIBEE 156 NGUYỄN HUỆ, HUẾ 🧧
                             </span>
-                            <h1 class="display-5 fw-bold mb-2 text-white">Gà Giòn Vui Vẻ — Đặt món nhanh, phục vụ chuẩn!</h1>
+                            <h1 class="display-5 fw-bold mb-2 text-white">Khai Xuân Đón Lộc — Gà Giòn Vui Vẻ Sum Vầy!</h1>
                             <p class="lead mb-4 text-white-90">
-                                Thưởng thức gà rán giòn rụm, mì Ý sốt bò bằm, cơm gà và combo tiết kiệm. Đặt ăn tại quán, mang đi hoặc giao tận nơi ngay trên website.
+                                Chúc Mừng Năm Mới 2027! Thưởng thức gà rán giòn rụm, mì Ý sốt bò bằm, cơm gà, tiệc phòng VIP và săn ngay bộ mã lì xì <strong>TET2027 · LIXI30K · LOCXUAN50K</strong>.
                             </p>
                             <div class="d-flex flex-wrap gap-2">
                                 <a href="{{ url_for('public.menu') }}" class="btn btn-jb-yellow btn-lg px-4 shadow-sm">
@@ -46,16 +46,16 @@
                 <div class="jb-banner-overlay">
                     <div class="row align-items-center g-4">
                         <div class="col-lg-7">
-                            <span class="badge bg-danger text-white mb-2 px-3 py-2 fw-bold shadow-sm">
-                                <i class="bi bi-megaphone-fill text-warning"></i> ƯU ĐÃI &amp; COMBO GIA ĐÌNH
+                            <span class="badge bg-warning text-dark mb-2 px-3 py-2 fw-bold shadow-sm">
+                                🧧 SIÊU ƯU ĐÃI TẾT NGUYÊN ĐÁN 2027 &amp; COMBO SUM VẦY
                             </span>
-                            <h2 class="display-5 fw-bold mb-2 text-white">Tự chọn phần Combo — Tiết kiệm hơn mỗi ngày!</h2>
+                            <h2 class="display-5 fw-bold mb-2 text-white">Lì Xì Đầu Xuân — Giảm Tới 60.000đ Mỗi Đơn!</h2>
                             {% if promotions %}
                             <div class="bg-dark bg-opacity-50 rounded-3 p-3 mb-3 border border-warning border-opacity-50">
-                                <div class="small fw-bold text-warning mb-1"><i class="bi bi-stars"></i> Khuyến mãi đang diễn ra:</div>
+                                <div class="small fw-bold text-warning mb-1"><i class="bi bi-stars"></i> Khuyến mãi Tết đang áp dụng:</div>
                                 <ul class="list-unstyled mb-0 small text-white">
-                                    {% for km in promotions[:3] %}
-                                    <li class="mb-1">• <strong>{{ km.TenKM }}</strong> <span class="opacity-75">({{ km.NgayBatDau|d }} – {{ km.NgayKetThuc|d }})</span></li>
+                                    {% for km in promotions[:4] %}
+                                    <li class="mb-1">• <span class="badge bg-warning text-dark me-1">{{ km.MaCode or ('KM' ~ km.MaKM) }}</span> <strong>{{ km.TenKM }}</strong> <span class="opacity-75">(đến {{ km.NgayKetThuc|d }})</span></li>
                                     {% endfor %}
                                 </ul>
                             </div>
@@ -120,10 +120,62 @@
             <a href="{{ url_for('admin.promotions') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-tag"></i> Khuyến mãi</a>
             <a href="{{ url_for('report.dashboard') }}" class="btn btn-success btn-sm"><i class="bi bi-speedometer2"></i> Dashboard tổng quan</a>
             <a href="{{ url_for('report.revenue') }}" class="btn btn-jb btn-sm"><i class="bi bi-cash-coin"></i> Báo cáo doanh thu chi tiết</a>
+            <a href="{{ url_for('report.staff_payroll') }}" class="btn btn-primary btn-sm"><i class="bi bi-wallet2 text-warning"></i> Doanh thu NV &amp; Bảng lương</a>
         {% endif %}
     </div>
 </section>
 {% endif %}
+
+<!-- Kho Mã Khuyến mãi Tết 2027 hiển thị rõ ràng, bấm 1 chạm dùng ngay -->
+{% if tet_vouchers %}
+<section class="tet-voucher-showcase p-3 p-md-4 mb-4 shadow-sm">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="fw-bold text-danger mb-0">🧧 Kho Mã Khuyến Mãi Tết 2027 — Áp Dụng 1 Chạm</h4>
+            <div class="small text-muted">Hiển thị rõ mã code &amp; hạn sử dụng. Các mã quá hạn được hệ thống tự động khóa ngay lập tức.</div>
+        </div>
+        <a href="{{ url_for('public.cart_view') }}" class="btn btn-jb btn-sm"><i class="bi bi-cart-check"></i> Vào giỏ hàng dùng mã</a>
+    </div>
+    <div class="row g-3">
+        {% for km in tet_vouchers %}
+        <div class="col-md-6 col-lg-3">
+            <div class="tet-voucher-card card h-100 border {% if km.AutoLocked %}tet-voucher-locked{% else %}border-danger{% endif %} rounded-4 shadow-sm">
+                <div class="card-body d-flex flex-column p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge {% if km.AutoLocked %}bg-secondary{% else %}bg-danger text-warning{% endif %} fs-6 fw-bold px-2 py-1">{{ km.MaCode }}</span>
+                        {% if km.AutoLocked %}
+                            <span class="badge bg-dark"><i class="bi bi-lock-fill"></i> Đã khóa</span>
+                        {% elif km.DaysLeft is not none and km.DaysLeft >= 0 %}
+                            <span class="badge bg-warning text-dark">Còn {{ km.DaysLeft }} ngày</span>
+                        {% endif %}
+                    </div>
+                    <div class="fw-bold small text-dark mb-1">{{ km.TenKM }}</div>
+                    <div class="small text-muted mb-2">
+                        {% if km.DonViUuDai == '%' %}
+                            Giảm <strong>{{ km.MucUuDai|num }}%</strong>{% if km.GiamToiDa %} · Tối đa <strong>{{ km.GiamToiDa|vnd }}</strong>{% endif %}
+                        {% else %}
+                            Giảm ngay <strong>{{ km.MucUuDai|vnd }}</strong>
+                        {% endif %}
+                        <br>Đơn tối thiểu: <strong>{{ (km.GiaTriDonToiThieu or 0)|vnd }}</strong>
+                        <br>Hiệu lực đến: <strong>{{ km.NgayKetThuc|d }}</strong>
+                    </div>
+                    <div class="mt-auto">
+                        {% if km.AutoLocked %}
+                            <button type="button" class="btn btn-secondary btn-sm w-100" disabled><i class="bi bi-lock-fill"></i> Đã hết hạn</button>
+                        {% else %}
+                            <a href="{{ url_for('public.cart_view') }}" class="btn btn-jb-yellow btn-sm w-100 home-use-promo" data-code="{{ km.MaCode }}">
+                                <i class="bi bi-ticket-perforated-fill"></i> Lưu &amp; Dùng mã {{ km.MaCode }}
+                            </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a href="{{ url_for('public.menu') }}" class="btn btn-jb btn-sm rounded-pill px-3">Tất cả thực đơn</a>
     {% for cat in categories %}
@@ -262,4 +314,15 @@
     </div>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll(".home-use-promo").forEach((link) => {
+    link.addEventListener("click", () => {
+        const code = link.getAttribute("data-code") || "";
+        try { if (code) sessionStorage.setItem("jb_selected_promo", code); } catch (_e) {}
+    });
+});
+</script>
 {% endblock %}

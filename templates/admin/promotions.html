@@ -1,14 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Quản lý Khuyến mãi — {{ STORE_NAME }}{% endblock %}
 {% block content %}
-<h2 class="fw-bold mb-3"><i class="bi bi-percent text-danger"></i> Quản lý &amp; Duyệt Chương trình Khuyến mãi</h2>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="fw-bold mb-0"><i class="bi bi-percent text-danger"></i> Quản lý &amp; Duyệt Chương trình Khuyến mãi</h2>
+    <span class="badge bg-warning text-dark border border-danger px-3 py-2">
+        <i class="bi bi-shield-lock-fill text-danger"></i> Tự động khóa mã ngay khi hết ngày kết thúc
+    </span>
+</div>
+
+<div class="alert alert-warning border-warning rounded-4 py-2 px-3 small mb-4">
+    <i class="bi bi-clock-history text-danger fw-bold"></i>
+    <strong>Cơ chế tự động khóa mã hết hạn:</strong> Mọi chương trình có <code>Ngày kết thúc &lt; Hôm nay</code> sẽ được hệ thống tự động chuyển sang trạng thái <strong>Đã kết thúc</strong> và khóa nút áp dụng ở giỏ hàng/thanh toán. Đặt <strong>Mã code rõ ràng</strong> (VD: <code>TET2027</code>, <code>LIXI30K</code>) để khách bấm chọn 1 chạm thay vì phải nhớ <code>KM1/KM2</code>.
+</div>
 
 <form method="post" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <h5 class="fw-bold text-danger mb-3">Tạo chương trình khuyến mãi mới (KHUYENMAI)</h5>
     <div class="row g-2">
-        <div class="col-md-5"><label class="form-label small">Tên chương trình *</label><input type="text" name="ten_km" class="form-control" required></div>
-        <div class="col-md-3">
+        <div class="col-md-4"><label class="form-label small">Tên chương trình *</label><input type="text" name="ten_km" class="form-control" placeholder="VD: Khuyến mãi Tết 2027 — Giảm 20%" required></div>
+        <div class="col-md-2"><label class="form-label small fw-bold text-danger">Mã hiển thị (Code)</label><input type="text" name="ma_code" class="form-control text-uppercase" maxlength="30" placeholder="VD: TET2027"></div>
+        <div class="col-md-2">
             <label class="form-label small">Loại khuyến mãi *</label>
             <select name="loai_km" class="form-select">{% for t in promo_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select>
         </div>
@@ -32,12 +43,15 @@
 <div class="row g-3">
     {% for km in promotions %}
     <div class="col-12">
-        <div class="card border-0 shadow-sm rounded-4">
+        <div class="card border-0 shadow-sm rounded-4 {% if km.TrangThai == 'Đã kết thúc' %}opacity-75{% endif %}">
             <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <span class="fw-bold text-danger">#{{ km.MaKM }} — {{ km.TenKM }}</span>
+                    <span class="badge bg-danger text-warning fw-bold fs-6 me-2">{{ km.MaCode or ('KM' ~ km.MaKM) }}</span>
+                    <span class="fw-bold text-dark">#{{ km.MaKM }} — {{ km.TenKM }}</span>
                     <span class="badge bg-light text-dark border ms-2">{{ km.LoaiKM }}</span>
-                    <span class="badge bg-{{ km.TrangThai|badge }} ms-1">{{ km.TrangThai }}</span>
+                    <span class="badge bg-{{ km.TrangThai|badge }} ms-1">
+                        {% if km.TrangThai == 'Đã kết thúc' %}<i class="bi bi-lock-fill"></i> {% endif %}{{ km.TrangThai }}
+                    </span>
                 </div>
                 <form method="post" action="{{ url_for('admin.promotion_status', km_id=km.MaKM) }}" class="d-flex gap-1">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

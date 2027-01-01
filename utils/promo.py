@@ -23,8 +23,11 @@ POINT_REDEMPTION_PACKAGES: list[dict[str, Any]] = [
 ]
 
 
-def promo_code_for(ma_km: int) -> str:
-    """Sinh mã khuyến mãi chuẩn dạng KM1, KM2... gắn trực tiếp với KHUYENMAI.MaKM."""
+def promo_code_for(ma_km: int, custom_code: str | None = None) -> str:
+    """Trả về mã khuyến mãi dễ nhớ (TET2027, LIXI30K...) hoặc fallback KM<id>."""
+    cleaned = (custom_code or "").strip().upper()
+    if cleaned:
+        return cleaned
     return f"KM{int(ma_km)}"
 
 
@@ -67,10 +70,16 @@ def evaluate_invoice_promotions(
         end_d = km.get("NgayKetThuc")
 
         in_date = True
+        is_expired = False
+        is_not_started = False
+        days_left: int | None = None
         if isinstance(start_d, date) and isinstance(end_d, date):
-            in_date = start_d <= ref_day <= end_d
+            is_expired = ref_day > end_d
+            is_not_started = ref_day < start_d
+            in_date = not is_expired and not is_not_started
+            days_left = (end_d - ref_day).days
 
-        status_ok = km.get("TrangThai") != "Đã kết thúc"
+        status_ok = (km.get("TrangThai") != "Đã kết thúc") and (not is_expired)
         enough_amount = subtotal >= min_val
         eligible = in_date and status_ok and enough_amount
 
@@ -90,8 +99,10 @@ def evaluate_invoice_promotions(
             discount = 0
         discount = min(discount, subtotal)
 
-        if not in_date or not status_ok:
-            reason = "Chương trình chưa bắt đầu hoặc đã hết hạn."
+        if is_expired or km.get("TrangThai") == "Đã kết thúc":
+            reason = "Mã đã hết hạn — hệ thống tự động khóa."
+        elif is_not_started or km.get("TrangThai") == "Chưa bắt đầu":
+            reason = "Chương trình chưa đến ngày áp dụng."
         elif not enough_amount:
             missing = min_val - subtotal
             reason = f"Cần mua thêm {missing:,} đ để đạt hạn mức tối thiểu.".replace(",", ".")
@@ -101,9 +112,11 @@ def evaluate_invoice_promotions(
             reason = "Đủ điều kiện áp dụng ngay"
 
         item = dict(km)
-        item["MaCode"] = promo_code_for(ma_km)
+        item["MaCode"] = promo_code_for(ma_km, km.get("MaCode"))
         item["GiamToiDa"] = max_cap
         item["CapApplied"] = cap_applied
+        item["AutoLocked"] = bool(is_expired or km.get("TrangThai") == "Đã kết thúc")
+        item["DaysLeft"] = days_left
         item["Eligible"] = eligible
         item["EstimatedDiscount"] = discount if eligible else 0
         item["Reason"] = reason
@@ -116,10 +129,14 @@ def resolve_promo_by_code_or_id(
     promo_code: str | None = None,
     ma_km_raw: str | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    """Tìm khuyến mãi theo mã nhập tay (VD: KM1, 1, hoặc từ khóa tên KM) hoặc MaKM đã chọn."""
+    """Tìm khuyến mãi theo mã dễ nhớ (VD: TET2027, LIXI30K), mã KM<id> hoặc MaKM đã chọn."""
     code = (promo_code or "").strip().upper()
     if code:
-        # Khớp chuẩn KM<id> hoặc số <id>
+        # 1. Khớp chính xác MaCode dễ nhớ (TET2027, LIXI30K...)
+        for km in promos:
+            if (km.get("MaCode") or "").strip().upper() == code:
+                return km, None
+        # 2. Tương thích ngược KM<id> hoặc số <id> hoặc tên KM
         numeric = code[2:] if code.startswith("KM") and code[2:].isdigit() else (code if code.isdigit() else None)
         for km in promos:
             if numeric and int(km["MaKM"]) == int(numeric):
