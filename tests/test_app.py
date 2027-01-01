@@ -1342,9 +1342,10 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertTrue(detect_holiday(date(2027, 2, 6))[0])
         self.assertFalse(detect_holiday(date(2027, 3, 15))[0])
 
-        # NV Thu ngân (250k/ca): 8 ca thường + 2 tăng ca x2 + 1 ngày lễ x3 = 11 ca, 0 nghỉ, doanh thu 6.000.000đ
+        # 1. KHỐI THU NGÂN (có doanh thu): 8 ca thường + 2 tăng ca x2 + 1 ngày lễ x3 = 11 ca, 1 trực thay, 0 nghỉ, DT 6.000.000đ
         # Lương ca: 8*250k + 2*500k + 1*750k = 3.750.000đ
-        # Thưởng chuyên cần: 500.000đ; Thưởng DT: 2% * 6tr (120k) + mốc 5tr (300k) = 420.000đ
+        # Thưởng DT: 2% * 6tr (120k) + mốc 5tr (300k) = 420.000đ; Thưởng trực thay: 100.000đ
+        # Thưởng chuyên cần: 500.000đ; Top 2 chăm chỉ: 600.000đ -> Tổng thưởng = 1.620.000đ
         p1 = compute_employee_payroll(
             luong_theo_ca=250000,
             ca_thuong=8,
@@ -1352,18 +1353,39 @@ class JollibeeWebTests(unittest.TestCase):
             ca_le_tet_x3=1,
             so_buoi_nghi=0,
             doanh_thu_thang=6000000,
+            ten_chuc_vu=ROLE_CASHIER,
+            so_ca_truc_thay=1,
+            thuong_cham_chi_nhat=600000,
         )
+        self.assertTrue(p1["LaKhoiDoanhThu"])
         self.assertEqual(p1["TongCaLam"], 11)
-        self.assertEqual(p1["LuongCaThuong"], 2000000)
-        self.assertEqual(p1["LuongTangCaX2"], 1000000)
-        self.assertEqual(p1["LuongNgayLeX3"], 750000)
         self.assertEqual(p1["TongLuongCa"], 3750000)
-        self.assertEqual(p1["ThuongChuyenCan"], 500000)
         self.assertEqual(p1["ThuongDoanhThu"], 420000)
+        self.assertEqual(p1["ThuongHieuSuat"], 100000)
+        self.assertEqual(p1["ThuongChuyenCan"], 500000)
+        self.assertEqual(p1["ThuongChamChiNhat"], 600000)
         self.assertEqual(p1["PhatNghiNhieu"], 0)
-        self.assertEqual(p1["ThucLinh"], 4670000)
+        self.assertEqual(p1["ThucLinh"], 5370000)
 
-        # NV nghỉ 4 buổi (> 2 buổi miễn phạt => vượt 2 buổi => phạt 400.000đ, không có thưởng chuyên cần)
+        # 2. KHỐI BẾP (không tính doanh thu -> thưởng Hiệu suất + Trực thay + Top 1 Chăm chỉ)
+        p_bep = compute_employee_payroll(
+            luong_theo_ca=260000,
+            ca_thuong=10,
+            ca_tang_ca_x2=2,
+            ca_le_tet_x3=1,
+            so_buoi_nghi=0,
+            doanh_thu_thang=0,
+            ten_chuc_vu=ROLE_KITCHEN,
+            so_ca_truc_thay=2,
+            thuong_cham_chi_nhat=1000000,
+        )
+        self.assertFalse(p_bep["LaKhoiDoanhThu"])
+        self.assertEqual(p_bep["ThuongDoanhThu"], 0)
+        # 13 ca * 50k (650k) + vượt chuẩn >=12 ca (200k) + 2 trực thay (200k) = 1.050.000đ
+        self.assertEqual(p_bep["ThuongHieuSuat"], 1050000)
+        self.assertEqual(p_bep["ThuongChamChiNhat"], 1000000)
+
+        # 3. NV PHỤC VỤ nghỉ 4 buổi (> 2 buổi miễn phạt => vượt 2 buổi => phạt 400.000đ, không có thưởng chuyên cần)
         p2 = compute_employee_payroll(
             luong_theo_ca=220000,
             ca_thuong=10,
@@ -1371,61 +1393,83 @@ class JollibeeWebTests(unittest.TestCase):
             ca_le_tet_x3=0,
             so_buoi_nghi=4,
             doanh_thu_thang=0,
+            ten_chuc_vu=ROLE_SERVER,
+            so_don_tiep_nhan=4,
         )
+        self.assertFalse(p2["LaKhoiDoanhThu"])
+        self.assertEqual(p2["ThuongDoanhThu"], 0)
         self.assertEqual(p2["ThuongChuyenCan"], 0)
         self.assertEqual(p2["SoBuoiNghiVuot"], 2)
         self.assertEqual(p2["PhatNghiNhieu"], 400000)
-        self.assertEqual(p2["ThucLinh"], 1800000)
+        # Lương 10*220k=2.200k + Hiệu suất (4*15k + 10*35k = 410k) - Phạt 400k = 2.210.000đ
+        self.assertEqual(p2["ThucLinh"], 2210000)
 
     @patch("models.payroll_model.update_shift_pay_type")
     @patch("models.payroll_model.get_monthly_staff_revenue_and_payroll")
     def test_staff_payroll_strict_manager_only_rbac_and_excel(self, mock_payroll, mock_pay_type) -> None:
+        sample_row = {
+            "MaNhanVien": 2,
+            "HoTen": "Trần Thị Mai",
+            "TenDangNhap": "nv02",
+            "TenChucVu": "Thu ngân",
+            "LaKhoiDoanhThu": True,
+            "LuongTheoCa": 250000,
+            "SoDonTiepNhan": 18,
+            "SoHoaDonLap": 18,
+            "SoDonGiao": 0,
+            "SoPhieuKho": 0,
+            "SoCaTrucThay": 1,
+            "DoanhThuThang": 6000000,
+            "TyLeDongGopPct": 100.0,
+            "CaThuong": 8,
+            "CaTangCaX2": 2,
+            "CaLeTetX3": 1,
+            "TongCaLam": 11,
+            "SoBuoiNghi": 0,
+            "DiemChamChi": 138,
+            "HangChamChi": 1,
+            "DanhHieuChamChi": "🏆 Chăm chỉ nhất tháng",
+            "CoSoHieuSuat": "2% DT + mốc 5Tr · 1 trực thay",
+            "LuongCaThuong": 2000000,
+            "LuongTangCaX2": 1000000,
+            "LuongNgayLeX3": 750000,
+            "TongLuongCa": 3750000,
+            "ThuongTrucThay": 100000,
+            "ThuongDoanhThu": 420000,
+            "ThuongHieuSuat": 100000,
+            "ThuongChuyenCan": 500000,
+            "ThuongChamChiNhat": 1000000,
+            "TongThuong": 2020000,
+            "SoBuoiNghiVuot": 0,
+            "PhatNghiNhieu": 0,
+            "ThucLinh": 5770000,
+        }
         mock_payroll.return_value = {
             "month": "2027-01",
             "start_date": "2027-01-01",
             "end_date": "2027-01-31",
-            "rows": [
-                {
-                    "MaNhanVien": 2,
-                    "HoTen": "Trần Thị Mai",
-                    "TenDangNhap": "nv02",
-                    "TenChucVu": "Thu ngân",
-                    "LuongTheoCa": 250000,
-                    "SoDonTiepNhan": 18,
-                    "SoHoaDonLap": 18,
-                    "SoDonGiao": 0,
-                    "SoCaTrucThay": 0,
-                    "DoanhThuThang": 6000000,
-                    "TyLeDongGopPct": 100.0,
-                    "CaThuong": 8,
-                    "CaTangCaX2": 2,
-                    "CaLeTetX3": 1,
-                    "TongCaLam": 11,
-                    "SoBuoiNghi": 0,
-                    "LuongCaThuong": 2000000,
-                    "LuongTangCaX2": 1000000,
-                    "LuongNgayLeX3": 750000,
-                    "TongLuongCa": 3750000,
-                    "ThuongChuyenCan": 500000,
-                    "ThuongDoanhThu": 420000,
-                    "TongThuong": 920000,
-                    "SoBuoiNghiVuot": 0,
-                    "PhatNghiNhieu": 0,
-                    "ThucLinh": 4670000,
-                }
-            ],
-            "top_revenue": [
-                {"HoTen": "Trần Thị Mai", "TenChucVu": "Thu ngân", "DoanhThuThang": 6000000, "SoHoaDonLap": 18, "TyLeDongGopPct": 100.0}
-            ],
+            "rows": [sample_row],
+            "cashier_revenue": [sample_row],
+            "top_revenue": [sample_row],
+            "top_diligence": [sample_row],
+            "diligence_winners": [sample_row],
             "totals": {
                 "TongDoanhThu": 6000000,
                 "TongHoaDon": 18,
+                "TongCaLam": 11,
+                "TongCaTangCa": 2,
+                "TongCaLeTet": 1,
+                "TongCaTrucThay": 1,
+                "TongBuoiNghi": 0,
                 "TongLuongCa": 3750000,
                 "TongLuongX2": 1000000,
                 "TongLuongX3": 750000,
-                "TongThuong": 920000,
+                "TongThuongDoanhThu": 420000,
+                "TongThuongHieuSuat": 100000,
+                "TongThuongChamChi": 1500000,
+                "TongThuong": 2020000,
                 "TongPhat": 0,
-                "TongThucLinh": 4670000,
+                "TongThucLinh": 5770000,
                 "SoNVPhatNghi": 0,
             },
             "rules": {
@@ -1434,6 +1478,7 @@ class JollibeeWebTests(unittest.TestCase):
                 "attendance_min_shifts": 10,
                 "attendance_bonus": 500000,
                 "commission_pct": 2,
+                "substitute_bonus": 100000,
             },
         }
 
@@ -1460,7 +1505,8 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn("Trần Thị Mai", html)
-        self.assertIn("4.670.000 đ", html)
+        self.assertIn("5.770.000 đ", html)
+        self.assertIn("Chăm chỉ nhất tháng", html)
 
         res_xls = self.client.get("/reports/staff-payroll/export/excel?month=2027-01")
         self.assertEqual(res_xls.status_code, 200)

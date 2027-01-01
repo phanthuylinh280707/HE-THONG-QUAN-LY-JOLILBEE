@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Doanh thu Nhân viên &amp; Bảng lương Thưởng/Phạt — {{ STORE_NAME }}{% endblock %}
+{% block title %}Doanh thu Thu ngân, Hiệu suất &amp; Bảng lương Thưởng/Phạt — {{ STORE_NAME }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
     <div>
-        <h2 class="fw-bold mb-0"><i class="bi bi-people-fill text-danger"></i> Doanh thu từng Nhân viên &amp; Bảng Lương – Thưởng – Phạt</h2>
+        <h2 class="fw-bold mb-0"><i class="bi bi-people-fill text-danger"></i> Doanh thu Thu ngân, Hiệu suất Bộ phận &amp; Bảng Lương – Thưởng – Phạt</h2>
         <div class="text-muted small">
             <span class="badge bg-danger me-1"><i class="bi bi-shield-lock-fill"></i> Chỉ Quản lý</span>
-            Kỳ thống kê tháng <strong>{{ data.month }}</strong> ({{ data.start_date }} đến {{ data.end_date }}) · Tự động liên kết lịch ca &amp; hóa đơn.
+            Kỳ thống kê tháng <strong>{{ data.month }}</strong> ({{ data.start_date }} đến {{ data.end_date }}) · Phân tách rõ thưởng Doanh thu (Thu ngân) &amp; thưởng Hiệu suất / Chăm chỉ (các bộ phận khác).
         </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <a href="{{ url_for('admin.shifts') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar2-week"></i> Chỉnh tăng ca (×2) / Lễ (×3)</a>
+        <a href="{{ url_for('admin.shifts') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar2-week"></i> Chỉnh tăng ca (×2) / Lễ (×3) / Thay ca</a>
         <a href="{{ url_for('report.export_staff_payroll_excel', month=data.month) }}" class="btn btn-success btn-sm fw-semibold">
             <i class="bi bi-file-earmark-excel-fill"></i> Xuất Excel Bảng lương (.xlsx)
         </a>
@@ -22,100 +22,167 @@
 <form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4 no-print">
     <div class="row g-2 align-items-end">
         <div class="col-md-4">
-            <label class="form-label small fw-semibold">Chọn tháng thống kê doanh thu &amp; tính lương</label>
+            <label class="form-label small fw-semibold">Chọn tháng thống kê doanh thu, hiệu suất &amp; tính lương</label>
             <input type="month" name="month" value="{{ data.month }}" class="form-control">
         </div>
-        <div class="col-md-4 d-flex gap-2">
+        <div class="col-md-6 d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-jb"><i class="bi bi-funnel"></i> Xem tháng này</button>
-            <a href="{{ url_for('report.staff_payroll', month='2026-11') }}" class="btn btn-outline-danger btn-sm d-flex align-items-center">Tháng 11/2026 (mẫu)</a>
+            <a href="{{ url_for('report.staff_payroll', month='2027-01') }}" class="btn btn-outline-danger btn-sm d-flex align-items-center">Tháng 01/2027 (Tết)</a>
+            <a href="{{ url_for('report.staff_payroll', month='2026-11') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center">Tháng 11/2026</a>
             <a href="{{ url_for('report.staff_payroll') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center">Tháng hiện tại</a>
         </div>
     </div>
 </form>
 
-<!-- 4 Thẻ KPI Tổng quan kiểu Dashboard chuyên nghiệp -->
+<!-- 4 Thẻ KPI Tổng quan -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-danger">
-            <div class="small text-muted">Tổng doanh thu nhân sự tháng</div>
+            <div class="small text-muted">Doanh thu Khối Thu ngân</div>
             <div class="fs-4 fw-bold text-danger">{{ data.totals.TongDoanhThu|vnd }}</div>
-            <div class="small text-muted">{{ data.totals.TongHoaDon }} hóa đơn đã lập</div>
+            <div class="small text-muted">{{ data.totals.TongHoaDon }} hóa đơn · {{ data.cashier_revenue|length }} Thu ngân</div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-primary">
             <div class="small text-muted">Tổng quỹ lương thực lĩnh</div>
             <div class="fs-4 fw-bold text-primary">{{ data.totals.TongThucLinh|vnd }}</div>
-            <div class="small text-muted">Gồm lương ×2 tăng ca &amp; ×3 lễ/Tết</div>
+            <div class="small text-muted">{{ data.totals.TongCaLam }} ca ({{ data.totals.TongCaTangCa }} TC ×2 · {{ data.totals.TongCaLeTet }} Lễ ×3 · {{ data.totals.TongCaTrucThay }} trực thay)</div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-success">
-            <div class="small text-muted">Tổng thưởng doanh số &amp; chuyên cần</div>
+            <div class="small text-muted">Tổng thưởng toàn chi nhánh</div>
             <div class="fs-4 fw-bold text-success">+{{ data.totals.TongThuong|vnd }}</div>
-            <div class="small text-muted">Hoa hồng {{ data.rules.commission_pct }}% + chuyên cần</div>
+            <div class="small text-muted">DT: {{ data.totals.TongThuongDoanhThu|vnd }} · HS: {{ data.totals.TongThuongHieuSuat|vnd }} · CC/Top: {{ data.totals.TongThuongChamChi|vnd }}</div>
         </div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card border-0 shadow-sm rounded-4 p-3 h-100 border-start border-4 border-warning">
             <div class="small text-muted">Tổng phạt nghỉ làm nhiều</div>
             <div class="fs-4 fw-bold text-danger">-{{ data.totals.TongPhat|vnd }}</div>
-            <div class="small text-muted">{{ data.totals.SoNVPhatNghi }} nhân viên vượt định mức nghỉ</div>
+            <div class="small text-muted">{{ data.totals.SoNVPhatNghi }} NV vượt mức · Tổng {{ data.totals.TongBuoiNghi }} buổi nghỉ</div>
         </div>
     </div>
 </div>
 
-<!-- Quy định tính lương - thưởng - phạt minh bạch -->
+<!-- VINH DANH TOP 3 NHÂN VIÊN CHĂM CHỈ NHẤT THÁNG -->
+{% if data.diligence_winners %}
+<section class="tet-voucher-showcase p-3 p-md-4 mb-4 shadow-sm">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h5 class="fw-bold text-danger mb-0"><i class="bi bi-award-fill text-warning"></i> Vinh danh &amp; Thưởng "Nhân viên Chăm chỉ nhất tháng {{ data.month }}"</h5>
+            <div class="small text-muted">Áp dụng cho MỌI bộ phận (Bếp, Phục vụ, Thu ngân, Kho, Giao hàng, Bảo vệ...) đạt ≥ {{ data.rules.attendance_min_shifts }} ca và 0 buổi nghỉ · Điểm chăm chỉ = Ca×10 + Tăng ca×5 + Lễ×8 + Trực thay×10 − Nghỉ×15.</div>
+        </div>
+    </div>
+    <div class="row g-3">
+        {% for w in data.diligence_winners %}
+        <div class="col-md-4">
+            <div class="card h-100 border {{ 'border-danger border-2' if w.HangChamChi == 1 else 'border-warning' }} rounded-4 shadow-sm">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge {{ 'bg-danger text-warning' if w.HangChamChi == 1 else 'bg-warning text-dark' }} fw-bold">{{ w.DanhHieuChamChi }}</span>
+                        <span class="badge bg-success fw-bold">+{{ w.ThuongChamChiNhat|vnd }}</span>
+                    </div>
+                    <div class="fw-bold fs-5 text-dark">{{ w.HoTen }} <span class="text-muted fs-6 fw-normal">({{ w.TenDangNhap }})</span></div>
+                    <div class="small text-danger fw-semibold mb-2">{{ w.TenChucVu }} · Điểm chăm chỉ: <strong>{{ w.DiemChamChi }} điểm</strong></div>
+                    <div class="d-flex flex-wrap gap-1 small">
+                        <span class="badge bg-light text-dark border">{{ w.TongCaLam }} ca làm</span>
+                        {% if w.CaTangCaX2 > 0 %}<span class="badge bg-primary">{{ w.CaTangCaX2 }} tăng ca ×2</span>{% endif %}
+                        {% if w.CaLeTetX3 > 0 %}<span class="badge bg-danger">{{ w.CaLeTetX3 }} lễ ×3</span>{% endif %}
+                        {% if w.SoCaTrucThay > 0 %}<span class="badge bg-info text-dark">{{ w.SoCaTrucThay }} trực thay</span>{% endif %}
+                        <span class="badge bg-success">0 buổi nghỉ</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Quy chế Lương – Thưởng tách theo bộ phận – Phạt minh bạch -->
 <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-warning bg-opacity-10 border border-warning small">
-    <div class="fw-bold text-danger mb-2"><i class="bi bi-journal-bookmark-fill"></i> Quy định tính Lương – Tăng ca – Ngày lễ – Thưởng – Phạt chi nhánh Jollibee Huế</div>
+    <div class="fw-bold text-danger mb-2"><i class="bi bi-journal-bookmark-fill"></i> Quy chế tính Lương – Thưởng phân tách theo Bộ phận – Phạt nghỉ nhiều</div>
     <div class="row g-2">
-        <div class="col-md-4">
-            <strong>1. Hệ số lương theo ca:</strong>
+        <div class="col-md-3">
+            <strong>1. Lương ca &amp; Hệ số:</strong>
             <ul class="mb-0 ps-3">
-                <li>Ca thường: <strong>×1</strong> lương cơ bản theo chức vụ</li>
-                <li><strong class="text-primary">Tăng ca: ×2 lương</strong> (200% lương ca)</li>
-                <li><strong class="text-danger">Làm ngày Lễ / Tết: ×3 lương</strong> (300% lương ca)</li>
+                <li>Ca thường: <strong>×1</strong> lương ca</li>
+                <li><strong class="text-primary">Tăng ca: ×2 lương</strong></li>
+                <li><strong class="text-danger">Ngày Lễ / Tết: ×3 lương</strong></li>
+                <li><strong>Trực thay ca:</strong> Hưởng đủ công + thưởng hỗ trợ <strong class="text-success">+{{ data.rules.substitute_bonus|vnd }}/ca</strong></li>
             </ul>
         </div>
-        <div class="col-md-4">
-            <strong>2. Chính sách Thưởng:</strong>
+        <div class="col-md-3">
+            <strong>2. Thưởng Khối Thu ngân (Doanh thu):</strong>
             <ul class="mb-0 ps-3">
-                <li>Thưởng doanh số: <strong>+{{ data.rules.commission_pct }}%</strong> doanh thu hóa đơn phụ trách + thưởng mốc (≥5Tr: +300k; ≥15Tr: +800k).</li>
-                <li>Thưởng chuyên cần: <strong>+{{ data.rules.attendance_bonus|vnd }}</strong> khi đạt ≥ {{ data.rules.attendance_min_shifts }} ca/tháng và <strong>0 buổi nghỉ</strong>.</li>
+                <li>Chỉ <strong>Thu ngân</strong> ghi nhận doanh thu hóa đơn lập.</li>
+                <li>Hoa hồng <strong>+{{ data.rules.commission_pct }}%</strong> doanh thu tháng.</li>
+                <li>Thưởng mốc: ≥5Tr (<strong>+300k</strong>) · ≥15Tr (<strong>+800k</strong>).</li>
             </ul>
         </div>
-        <div class="col-md-4">
-            <strong>3. Chính sách Phạt nghỉ nhiều:</strong>
+        <div class="col-md-3">
+            <strong>3. Thưởng Hiệu suất (Bộ phận khác):</strong>
             <ul class="mb-0 ps-3">
-                <li>Miễn phạt tối đa <strong>{{ data.rules.max_free_leaves }} buổi xin nghỉ / tháng</strong>.</li>
-                <li>Từ buổi nghỉ thứ 3 trở đi: phạt <strong class="text-danger">-{{ data.rules.leave_penalty|vnd }} / buổi vượt</strong>.</li>
+                <li><strong>Phục vụ:</strong> 15k/đơn phục vụ + 35k/ca.</li>
+                <li><strong>Bếp:</strong> 50k/ca bếp (+200k nếu ≥12 ca &amp; 0 nghỉ).</li>
+                <li><strong>Kho:</strong> 60k/phiếu nhập-xuất + 40k/ca.</li>
+                <li><strong>Giao hàng:</strong> 25k/đơn giao + 30k/ca · <strong>QL/BV:</strong> 60k / 35k/ca.</li>
+            </ul>
+        </div>
+        <div class="col-md-3">
+            <strong>4. Chăm chỉ nhất tháng &amp; Phạt nghỉ:</strong>
+            <ul class="mb-0 ps-3">
+                <li>Chuyên cần (≥{{ data.rules.attendance_min_shifts }} ca, 0 nghỉ): <strong>+{{ data.rules.attendance_bonus|vnd }}</strong>.</li>
+                <li>Top Chăm chỉ: 🏆 <strong>+1Tr</strong> · 🥈 <strong>+600k</strong> · 🥉 <strong>+400k</strong>.</li>
+                <li>Nghỉ vượt {{ data.rules.max_free_leaves }} buổi/tháng: <strong class="text-danger">-{{ data.rules.leave_penalty|vnd }}/buổi vượt</strong>.</li>
             </ul>
         </div>
     </div>
 </div>
 
-<!-- Biểu đồ so sánh Doanh thu theo từng nhân viên + Top nhân viên -->
+<!-- 2 BIỂU ĐỒ / XẾP HẠNG TÁCH BIỆT: DOANH THU THU NGÂN vs ĐIỂM CHĂM CHỈ CÁC BỘ PHẬN -->
 <div class="row g-4 mb-4">
-    <div class="col-lg-8">
+    <div class="col-lg-6">
         <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
-            <h6 class="fw-bold text-danger mb-3"><i class="bi bi-bar-chart-line-fill"></i> Biểu đồ Doanh thu theo từng Nhân viên — Tháng {{ data.month }}</h6>
-            <canvas id="staffRevenueChart" height="120"></canvas>
-        </div>
-    </div>
-    <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-            <div class="card-header bg-danger text-white fw-bold small"><i class="bi bi-trophy-fill text-warning"></i> Top Nhân viên doanh thu cao nhất tháng</div>
-            <div class="list-group list-group-flush small">
-                {% for top in data.top_revenue[:6] %}
-                <div class="list-group-item d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold text-danger mb-1"><i class="bi bi-cash-coin"></i> Doanh thu riêng Khối Thu ngân — Tháng {{ data.month }}</h6>
+            <div class="small text-muted mb-3">Chỉ các nhân viên Thu ngân trực tiếp lập hóa đơn bán hàng mới tính doanh thu &amp; hoa hồng.</div>
+            <canvas id="cashierRevenueChart" height="150"></canvas>
+            <div class="mt-3 small">
+                {% for tn in data.cashier_revenue %}
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
                     <div>
                         <span class="badge bg-{{ 'warning text-dark' if loop.index == 1 else 'light text-dark border' }} me-1">#{{ loop.index }}</span>
-                        <strong>{{ top.HoTen }}</strong>
-                        <div class="text-muted">{{ top.TenChucVu }} · {{ top.SoHoaDonLap }} HĐ · {{ top.SoDonTiepNhan }} đơn</div>
+                        <strong>{{ tn.HoTen }}</strong> <span class="text-muted">({{ tn.SoHoaDonLap }} HĐ)</span>
                     </div>
-                    <div class="text-end">
-                        <div class="fw-bold text-danger">{{ top.DoanhThuThang|vnd }}</div>
-                        <div class="text-muted">{{ top.TyLeDongGopPct }}%</div>
+                    <div>
+                        <strong class="text-danger">{{ tn.DoanhThuThang|vnd }}</strong>
+                        <span class="text-muted">({{ tn.TyLeDongGopPct }}%)</span>
+                    </div>
+                </div>
+                {% else %}
+                <div class="text-muted">Chưa có hóa đơn Thu ngân trong tháng này.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+            <h6 class="fw-bold text-primary mb-1"><i class="bi bi-trophy-fill text-warning"></i> Xếp hạng Điểm Chăm chỉ toàn bộ phận — Tháng {{ data.month }}</h6>
+            <div class="small text-muted mb-3">Cơ sở thưởng công bằng cho Bếp, Phục vụ, Kho, Giao hàng, Quản lý, Bảo vệ &amp; Thu ngân.</div>
+            <canvas id="diligenceChart" height="150"></canvas>
+            <div class="mt-3 small">
+                {% for st in data.top_diligence[:5] %}
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
+                    <div>
+                        <span class="badge bg-{{ 'danger' if loop.index == 1 else ('warning text-dark' if loop.index <= 3 else 'light text-dark border') }} me-1">#{{ loop.index }}</span>
+                        <strong>{{ st.HoTen }}</strong>
+                        <span class="text-muted">({{ st.TenChucVu }})</span>
+                    </div>
+                    <div>
+                        <span class="badge bg-primary">{{ st.DiemChamChi }} điểm</span>
+                        <span class="text-muted ms-1">{{ st.TongCaLam }} ca · {{ st.SoCaTrucThay }} thay · {{ st.SoBuoiNghi }} nghỉ</span>
                     </div>
                 </div>
                 {% endfor %}
@@ -124,47 +191,49 @@
     </div>
 </div>
 
-<!-- BẢNG CHI TIẾT: DOANH THU + LƯƠNG + THƯỞNG + PHẠT TỪNG NHÂN VIÊN -->
+<!-- BẢNG CHI TIẾT: CHẤM CÔNG (x1/x2/x3/THAY CA/NGHỈ) + CƠ SỞ THƯỞNG + BẢNG LƯƠNG THỰC LĨNH -->
 <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span class="fw-bold"><i class="bi bi-table text-danger"></i> Bảng Tổng hợp Doanh thu &amp; Lương Thưởng Phạt từng Nhân viên ({{ data.rows|length }} nhân sự)</span>
-        <span class="small text-muted">Công thức: <code>Thực lĩnh = Lương ca (×1/×2/×3) + Thưởng − Phạt nghỉ nhiều</code></span>
+        <span class="fw-bold"><i class="bi bi-table text-danger"></i> Bảng Tổng hợp Công, Doanh thu / Hiệu suất &amp; Lương Thưởng Phạt ({{ data.rows|length }} nhân sự)</span>
+        <span class="small text-muted"><code>Thực lĩnh = Lương ca (×1/×2/×3) + Thưởng DT + Thưởng Hiệu suất/Thay ca + Thưởng Chăm chỉ − Phạt nghỉ</code></span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
             <thead class="table-light">
                 <tr>
-                    <th>Nhân viên / Chức vụ</th>
-                    <th class="text-end">Lương/ca</th>
-                    <th class="text-center">Ca thường (×1)</th>
-                    <th class="text-center text-primary">Tăng ca (×2)</th>
-                    <th class="text-center text-danger">Lễ/Tết (×3)</th>
+                    <th>Nhân viên / Bộ phận</th>
+                    <th class="text-center">Ca ×1</th>
+                    <th class="text-center text-primary">TC ×2</th>
+                    <th class="text-center text-danger">Lễ ×3</th>
+                    <th class="text-center text-info-emphasis">Thay ca</th>
                     <th class="text-center">Nghỉ</th>
-                    <th class="text-end">Doanh thu tháng</th>
-                    <th class="text-end">Tổng lương ca</th>
-                    <th class="text-end text-success">Thưởng</th>
+                    <th class="text-center">Điểm CC</th>
+                    <th>Doanh thu (Thu ngân) / Cơ sở Hiệu suất</th>
+                    <th class="text-end">Lương ca</th>
+                    <th class="text-end text-success">Thưởng tách loại</th>
                     <th class="text-end text-danger">Phạt nghỉ</th>
                     <th class="text-end">Thực lĩnh</th>
                 </tr>
             </thead>
             <tbody>
                 {% for r in data.rows %}
-                <tr class="{{ 'table-danger' if r.PhatNghiNhieu > 0 else '' }}">
+                <tr class="{{ 'table-danger' if r.PhatNghiNhieu > 0 else ('table-warning bg-opacity-25' if r.HangChamChi == 1 else '') }}">
                     <td>
-                        <div class="fw-bold">{{ r.HoTen }} <span class="text-muted fw-normal">({{ r.TenDangNhap }})</span></div>
-                        <div class="text-muted">{{ r.TenChucVu }} · {{ r.SoHoaDonLap }} HĐ{% if r.SoDonGiao %} · Giao {{ r.SoDonGiao }} đơn{% endif %}</div>
+                        <div class="fw-bold">
+                            {{ r.HoTen }} <span class="text-muted fw-normal">({{ r.TenDangNhap }})</span>
+                            {% if r.DanhHieuChamChi %}<span class="badge bg-danger text-warning ms-1">{{ r.DanhHieuChamChi }}</span>{% endif %}
+                        </div>
+                        <div class="text-muted">{{ r.TenChucVu }} · {{ r.LuongTheoCa|vnd }}/ca</div>
                     </td>
-                    <td class="text-end">{{ r.LuongTheoCa|vnd }}</td>
                     <td class="text-center fw-semibold">{{ r.CaThuong }}</td>
                     <td class="text-center">
-                        {% if r.CaTangCaX2 > 0 %}
-                            <span class="badge bg-primary">{{ r.CaTangCaX2 }} ca</span>
-                        {% else %}0{% endif %}
+                        {% if r.CaTangCaX2 > 0 %}<span class="badge bg-primary">{{ r.CaTangCaX2 }}</span>{% else %}0{% endif %}
                     </td>
                     <td class="text-center">
-                        {% if r.CaLeTetX3 > 0 %}
-                            <span class="badge bg-danger">{{ r.CaLeTetX3 }} ca</span>
-                        {% else %}0{% endif %}
+                        {% if r.CaLeTetX3 > 0 %}<span class="badge bg-danger">{{ r.CaLeTetX3 }}</span>{% else %}0{% endif %}
+                    </td>
+                    <td class="text-center">
+                        {% if r.SoCaTrucThay > 0 %}<span class="badge bg-info text-dark">{{ r.SoCaTrucThay }}</span>{% else %}0{% endif %}
                     </td>
                     <td class="text-center">
                         {% if r.SoBuoiNghi > data.rules.max_free_leaves %}
@@ -172,21 +241,34 @@
                         {% elif r.SoBuoiNghi > 0 %}
                             <span class="badge bg-warning text-dark">{{ r.SoBuoiNghi }}</span>
                         {% else %}
-                            <span class="text-success">0</span>
+                            <span class="text-success fw-semibold">0</span>
                         {% endif %}
                     </td>
-                    <td class="text-end">
-                        <div class="fw-semibold text-danger">{{ r.DoanhThuThang|vnd }}</div>
-                        {% if r.TyLeDongGopPct > 0 %}<div class="text-muted">{{ r.TyLeDongGopPct }}%</div>{% endif %}
+                    <td class="text-center">
+                        <span class="badge {{ 'bg-success' if r.DiemChamChi >= 140 else 'bg-light text-dark border' }}">{{ r.DiemChamChi }}</span>
+                    </td>
+                    <td>
+                        {% if r.LaKhoiDoanhThu %}
+                            <div class="fw-bold text-danger">DT: {{ r.DoanhThuThang|vnd }} <span class="text-muted fw-normal">({{ r.SoHoaDonLap }} HĐ)</span></div>
+                            <div class="text-muted" style="font-size:0.75rem;">{{ r.CoSoHieuSuat }}</div>
+                        {% else %}
+                            <span class="badge bg-light text-primary border">Thưởng Hiệu suất</span>
+                            <div class="text-muted mt-1" style="font-size:0.75rem;">{{ r.CoSoHieuSuat }}</div>
+                        {% endif %}
                     </td>
                     <td class="text-end fw-semibold">
                         {{ r.TongLuongCa|vnd }}
-                        {% if r.LuongNgayLeX3 > 0 %}<div class="text-danger" style="font-size:0.72rem;">Lễ ×3: {{ r.LuongNgayLeX3|vnd }}</div>{% endif %}
-                        {% if r.LuongTangCaX2 > 0 %}<div class="text-primary" style="font-size:0.72rem;">TC ×2: {{ r.LuongTangCaX2|vnd }}</div>{% endif %}
+                        {% if r.LuongTangCaX2 > 0 %}<div class="text-primary" style="font-size:0.7rem;">TC ×2: {{ r.LuongTangCaX2|vnd }}</div>{% endif %}
+                        {% if r.LuongNgayLeX3 > 0 %}<div class="text-danger" style="font-size:0.7rem;">Lễ ×3: {{ r.LuongNgayLeX3|vnd }}</div>{% endif %}
                     </td>
                     <td class="text-end text-success fw-semibold">
                         +{{ r.TongThuong|vnd }}
-                        {% if r.ThuongChuyenCan > 0 %}<div style="font-size:0.7rem;">Chuyên cần</div>{% endif %}
+                        <div class="text-muted fw-normal" style="font-size:0.7rem;">
+                            {% if r.ThuongDoanhThu > 0 %}DT: {{ r.ThuongDoanhThu|vnd }}<br>{% endif %}
+                            {% if r.ThuongHieuSuat > 0 %}HS/Thay: {{ r.ThuongHieuSuat|vnd }}<br>{% endif %}
+                            {% if r.ThuongChuyenCan > 0 %}CC: {{ r.ThuongChuyenCan|vnd }}{% endif %}
+                            {% if r.ThuongChamChiNhat > 0 %}<strong class="text-danger"> · Top: {{ r.ThuongChamChiNhat|vnd }}</strong>{% endif %}
+                        </div>
                     </td>
                     <td class="text-end text-danger fw-bold">
                         {% if r.PhatNghiNhieu > 0 %}-{{ r.PhatNghiNhieu|vnd }}{% else %}0 đ{% endif %}
@@ -197,8 +279,14 @@
             </tbody>
             <tfoot class="table-warning fw-bold">
                 <tr>
-                    <td colspan="6">TỔNG CỘNG THÁNG {{ data.month }}</td>
-                    <td class="text-end text-danger">{{ data.totals.TongDoanhThu|vnd }}</td>
+                    <td>TỔNG CỘNG THÁNG {{ data.month }}</td>
+                    <td class="text-center">{{ data.totals.TongCaLam - data.totals.TongCaTangCa - data.totals.TongCaLeTet }}</td>
+                    <td class="text-center text-primary">{{ data.totals.TongCaTangCa }}</td>
+                    <td class="text-center text-danger">{{ data.totals.TongCaLeTet }}</td>
+                    <td class="text-center">{{ data.totals.TongCaTrucThay }}</td>
+                    <td class="text-center">{{ data.totals.TongBuoiNghi }}</td>
+                    <td></td>
+                    <td class="text-danger">DT Thu ngân: {{ data.totals.TongDoanhThu|vnd }}</td>
                     <td class="text-end">{{ data.totals.TongLuongCa|vnd }}</td>
                     <td class="text-end text-success">+{{ data.totals.TongThuong|vnd }}</td>
                     <td class="text-end text-danger">-{{ data.totals.TongPhat|vnd }}</td>
@@ -214,34 +302,53 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
 (function() {
-    const ctx = document.getElementById("staffRevenueChart");
-    if (!ctx) return;
-    const labels = {{ data.top_revenue[:10]|map(attribute='HoTen')|list|tojson }};
-    const values = {{ data.top_revenue[:10]|map(attribute='DoanhThuThang')|list|tojson }};
-    new Chart(ctx, {
-        type: "bar",
-        data: {
-            labels: labels,
-            datasets: [{
-                label: "Doanh thu tháng (VNĐ)",
-                data: values,
-                backgroundColor: "rgba(200, 16, 46, 0.85)",
-                borderColor: "#ffc72c",
-                borderWidth: 2,
-                borderRadius: 8
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { display: false } },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: { callback: (v) => Number(v).toLocaleString("vi-VN") + " đ" }
+    const revCtx = document.getElementById("cashierRevenueChart");
+    if (revCtx) {
+        new Chart(revCtx, {
+            type: "bar",
+            data: {
+                labels: {{ data.cashier_revenue|map(attribute='HoTen')|list|tojson }},
+                datasets: [{
+                    label: "Doanh thu Thu ngân (VNĐ)",
+                    data: {{ data.cashier_revenue|map(attribute='DoanhThuThang')|list|tojson }},
+                    backgroundColor: "rgba(200, 16, 46, 0.85)",
+                    borderColor: "#ffc72c",
+                    borderWidth: 2,
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { callback: (v) => Number(v).toLocaleString("vi-VN") + " đ" } }
                 }
             }
-        }
-    });
+        });
+    }
+
+    const dilCtx = document.getElementById("diligenceChart");
+    if (dilCtx) {
+        new Chart(dilCtx, {
+            type: "bar",
+            data: {
+                labels: {{ data.top_diligence[:10]|map(attribute='HoTen')|list|tojson }},
+                datasets: [{
+                    label: "Điểm Chăm chỉ",
+                    data: {{ data.top_diligence[:10]|map(attribute='DiemChamChi')|list|tojson }},
+                    backgroundColor: "rgba(13, 110, 253, 0.82)",
+                    borderColor: "#ffc72c",
+                    borderWidth: 2,
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
 })();
 </script>
 {% endblock %}

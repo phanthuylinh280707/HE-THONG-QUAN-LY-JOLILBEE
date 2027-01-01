@@ -478,24 +478,28 @@ def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
     month_str = payroll_data["month"]
-    ws["A1"] = f"JOLLIBEE 156 NGUYỄN HUỆ, HUẾ — DOANH THU NHÂN VIÊN & BẢNG LƯƠNG THÁNG {month_str}"
+    ws["A1"] = f"JOLLIBEE 156 NGUYỄN HUỆ, HUẾ — DOANH THU THU NGÂN, HIỆU SUẤT & BẢNG LƯƠNG THÁNG {month_str}"
     ws["A1"].font = title_font
-    ws["A2"] = "Quy định: Tăng ca ×2 lương · Ngày lễ/Tết ×3 lương · Thưởng 2% doanh thu + chuyên cần 500.000đ · Phạt 200.000đ/buổi nghỉ vượt quá 2 buổi"
+    ws["A2"] = "Quy chế: Tăng ca ×2 · Lễ/Tết ×3 · Thu ngân thưởng 2% DT + mốc · Bộ phận khác thưởng Hiệu suất + 100k/ca trực thay · Top Chăm chỉ (+1Tr/600k/400k) · Phạt -200k/buổi nghỉ > 2"
     ws["A2"].font = bold_font
 
     headers = [
         "Nhân viên",
         "Chức vụ",
         "Lương/ca (đ)",
-        "Ca thường (×1)",
-        "Tăng ca (×2)",
-        "Lễ/Tết (×3)",
-        "Buổi nghỉ",
-        "Số HĐ",
-        "Doanh thu tháng (đ)",
+        "Ca ×1",
+        "TC ×2",
+        "Lễ ×3",
+        "Trực thay",
+        "Nghỉ",
+        "Điểm CC",
+        "Doanh thu Thu ngân (đ)",
+        "Cơ sở Hiệu suất",
         "Tổng lương ca (đ)",
-        "Thưởng KPI & CC (đ)",
-        "Phạt nghỉ nhiều (đ)",
+        "Thưởng DT (đ)",
+        "Thưởng Hiệu suất/Thay (đ)",
+        "Thưởng CC & Top (đ)",
+        "Phạt nghỉ (đ)",
         "Thực lĩnh (đ)",
     ]
     r = 4
@@ -505,7 +509,7 @@ def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
         c.font = header_font
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = border
-    ws.row_dimensions[r].height = 28
+    ws.row_dimensions[r].height = 30
 
     for item in payroll_data.get("rows") or []:
         r += 1
@@ -516,24 +520,28 @@ def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
             item["CaThuong"],
             item["CaTangCaX2"],
             item["CaLeTetX3"],
+            item.get("SoCaTrucThay", 0),
             item["SoBuoiNghi"],
-            item["SoHoaDonLap"],
-            item["DoanhThuThang"],
+            item.get("DiemChamChi", 0),
+            item["DoanhThuThang"] if item.get("LaKhoiDoanhThu") else 0,
+            item.get("CoSoHieuSuat", ""),
             item["TongLuongCa"],
-            item["TongThuong"],
+            item.get("ThuongDoanhThu", 0),
+            item.get("ThuongHieuSuat", 0),
+            item.get("ThuongChuyenCan", 0) + item.get("ThuongChamChiNhat", 0),
             item["PhatNghiNhieu"],
             item["ThucLinh"],
         ]
         for col_idx, v in enumerate(vals, start=1):
             c = ws.cell(row=r, column=col_idx, value=v)
-            c.font = bold_font if col_idx == 13 else normal_font
+            c.font = bold_font if col_idx == 17 else normal_font
             c.border = border
-            if item["PhatNghiNhieu"] > 0 and col_idx in (7, 12):
+            if item["PhatNghiNhieu"] > 0 and col_idx in (8, 16):
                 c.fill = penalty_fill
-            if col_idx in (3, 9, 10, 11, 12, 13):
+            if col_idx in (3, 10, 12, 13, 14, 15, 16, 17):
                 c.number_format = "#,##0"
                 c.alignment = Alignment(horizontal="right")
-            elif col_idx in (4, 5, 6, 7, 8):
+            elif col_idx in (4, 5, 6, 7, 8, 9):
                 c.alignment = Alignment(horizontal="center")
 
     r += 1
@@ -543,13 +551,17 @@ def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
         "",
         "",
         "",
+        totals.get("TongCaTangCa", 0),
+        totals.get("TongCaLeTet", 0),
+        totals.get("TongCaTrucThay", 0),
+        totals.get("TongBuoiNghi", 0),
         "",
-        "",
-        "",
-        totals.get("TongHoaDon", 0),
         totals.get("TongDoanhThu", 0),
+        "",
         totals.get("TongLuongCa", 0),
-        totals.get("TongThuong", 0),
+        totals.get("TongThuongDoanhThu", 0),
+        totals.get("TongThuongHieuSuat", 0),
+        totals.get("TongThuongChamChi", 0),
         totals.get("TongPhat", 0),
         totals.get("TongThucLinh", 0),
     ]
@@ -558,13 +570,13 @@ def build_staff_payroll_excel(payroll_data: dict[str, Any]) -> io.BytesIO:
         c.fill = total_fill
         c.font = bold_font
         c.border = border
-        if col_idx in (9, 10, 11, 12, 13):
+        if col_idx in (10, 12, 13, 14, 15, 16, 17):
             c.number_format = "#,##0"
             c.alignment = Alignment(horizontal="right")
-        elif col_idx == 8:
+        elif col_idx in (5, 6, 7, 8):
             c.alignment = Alignment(horizontal="center")
 
-    widths = [24, 18, 14, 13, 13, 12, 11, 10, 20, 18, 18, 18, 20]
+    widths = [24, 18, 13, 9, 9, 9, 10, 9, 10, 20, 28, 17, 15, 20, 17, 15, 18]
     for idx, w in enumerate(widths, start=1):
         col_letter = chr(ord("A") + idx - 1)
         ws.column_dimensions[col_letter].width = w
