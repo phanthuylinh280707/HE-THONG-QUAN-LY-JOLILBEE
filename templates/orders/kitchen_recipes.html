@@ -91,18 +91,44 @@
     </form>
 </div>
 
+<!-- BIỂN BÁO HẾT HÀNG / THIẾU NGUYÊN LIỆU CỠ LỚN -->
+{% set out_dishes = dishes|selectattr('OutCount', 'gt', 0)|list %}
+{% set low_dishes = dishes|selectattr('LowCount', 'gt', 0)|list %}
+{% if out_dishes or low_dishes %}
+<div class="urgent-hero-banner {{ '' if out_dishes else 'warning-mode' }} mb-4 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <div class="urgent-visual-stamp {{ 'stamp-danger' if out_dishes else 'stamp-warning' }}">
+            <i class="bi bi-exclamation-triangle-fill fs-1"></i>
+            <span style="font-size:0.65rem;">{{ 'HẾT HÀNG' if out_dishes else 'SẮP HẾT' }}</span>
+        </div>
+        <div>
+            <div class="badge bg-danger fs-6 mb-1">⛔ CẢNH BÁO NGUYÊN LIỆU CHẾ BIẾN TẠI BẾP</div>
+            <h4 class="fw-bold text-danger mb-1">
+                {% if out_dishes %}{{ out_dishes|length }} MÓN ĐANG HẾT NGUYÊN LIỆU{% endif %}
+                {% if out_dishes and low_dishes %} · {% endif %}
+                {% if low_dishes %}{{ low_dishes|length }} MÓN SẮP HẾT NGUYÊN LIỆU{% endif %}
+            </h4>
+            <div class="small text-dark">Hãy bấm nút <strong>Báo kho bổ sung</strong> ngay tại dòng nguyên liệu đỏ để kho xuất gấp theo lô FEFO!</div>
+        </div>
+    </div>
+    <a href="{{ url_for('order.kitchen_requests') }}" class="btn btn-danger btn-lg fw-bold px-4 shadow">
+        <i class="bi bi-megaphone-fill text-warning"></i> BÁO KHO BỔ SUNG NGAY
+    </a>
+</div>
+{% endif %}
+
 <!-- Danh sách công thức định lượng chi tiết theo từng món -->
 <div class="row g-3">
     {% for d in dishes %}
     <div class="col-lg-6">
-        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden {{ 'border border-danger' if d.OutCount > 0 else '' }}">
-            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+        <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden {{ 'urgent-big-card' if d.OutCount > 0 else ('urgent-big-card card-warn' if d.LowCount > 0 else '') }}">
+            <div class="card-header {{ 'bg-danger text-white' if d.OutCount > 0 else 'bg-white' }} d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
                 <div>
-                    <span class="badge bg-light text-dark border me-1">{{ d.TenLoai }}</span>
-                    <span class="fw-bold fs-6">{{ d.TenSP }}</span>
-                    <span class="text-muted small">({{ d.DonViTinh }})</span>
+                    <span class="badge {{ 'bg-warning text-dark' if d.OutCount > 0 else 'bg-light text-dark border' }} me-1">{{ d.TenLoai }}</span>
+                    <span class="fw-bold fs-5">{{ d.TenSP }}</span>
+                    <span class="{{ 'text-white-50' if d.OutCount > 0 else 'text-muted' }} small">({{ d.DonViTinh }})</span>
                 </div>
-                <span class="badge bg-{{ d.DishStatus.badge }}">{{ d.DishStatus.label }}</span>
+                <span class="badge bg-{{ d.DishStatus.badge }} fs-6 px-3 py-2">{{ '⛔ ' if d.OutCount > 0 else ('⚠️ ' if d.LowCount > 0 else '') }}{{ d.DishStatus.label }}</span>
             </div>
             <div class="card-body p-0">
                 {% if d.Ingredients %}

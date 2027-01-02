@@ -1182,3 +1182,37 @@ def cancel_replenishment_request(ma_yeu_cau: int, ly_do_huy: str | None = None) 
         """,
         ((ly_do_huy or "").strip() or None, int(ma_yeu_cau)),
     )
+
+
+def get_global_urgent_alerts(warn_days: int = 3) -> dict[str, Any]:
+    """Tổng hợp tất cả cảnh báo khẩn cấp (Yêu cầu bếp khẩn, Lô hết hạn / sắp hết hạn, Nguyên liệu hết / dưới tồn)
+    để hiển thị nổi bật cỡ lớn giữa màn hình cho Quản lý, Nhân viên kho và Nhân viên bếp.
+    """
+    expired_lots = list_expired_lots()
+    expiring_lots = list_expiring_lots(days=warn_days)
+    low_stock = list_low_stock_alerts()
+    pending_reqs = [
+        r for r in list_replenishment_requests()
+        if r.get("TrangThai") in ("Chờ kho xử lý", "Đang chuẩn bị xuất", "Chờ nhập hàng NCC")
+    ]
+    urgent_reqs = [r for r in pending_reqs if r.get("MucDoUuTien") == "Khẩn cấp"]
+    out_of_stock = [s for s in low_stock if float(s.get("TonHienTai") or 0) <= 0]
+
+    total_count = len(urgent_reqs) + len(expired_lots) + len(expiring_lots) + len(low_stock)
+    sig_parts = [
+        f"u:{len(urgent_reqs)}:{','.join(str(r['MaYeuCau']) for r in urgent_reqs[:5])}",
+        f"ex:{len(expired_lots)}:{','.join(str(l['MaLo']) for l in expired_lots[:5])}",
+        f"soon:{len(expiring_lots)}",
+        f"low:{len(low_stock)}",
+    ]
+    return {
+        "has_alerts": total_count > 0,
+        "total_count": total_count,
+        "urgent_requests": urgent_reqs,
+        "pending_requests_count": len(pending_reqs),
+        "expired_lots": expired_lots,
+        "expiring_lots": expiring_lots,
+        "low_stock": low_stock,
+        "out_of_stock": out_of_stock,
+        "signature": "|".join(sig_parts),
+    }

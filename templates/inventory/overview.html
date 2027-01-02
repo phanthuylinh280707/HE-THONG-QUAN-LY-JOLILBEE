@@ -19,36 +19,87 @@
     </div>
 </div>
 
-{% if replenish_summary and replenish_summary.ChoKhoXuLy > 0 %}
-<div class="alert alert-danger border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div>
-        <i class="bi bi-megaphone-fill"></i>
-        <strong>Yêu cầu bổ sung nguyên liệu từ Bếp:</strong>
-        Đang có <strong>{{ replenish_summary.ChoKhoXuLy }} phiếu chờ kho xử lý</strong>
-        {% if replenish_summary.KhanCap > 0 %}
-            (trong đó <span class="badge bg-danger">{{ replenish_summary.KhanCap }} phiếu KHẨN CẤP</span>)
-        {% endif %}.
+<!-- BIỂN BÁO CỠ LỚN: YÊU CẦU KHẨN TỪ BẾP · HẾT HẠN SỬ DỤNG · HẾT HÀNG / DƯỚI TỒN TỐI THIỂU -->
+{% if (replenish_summary and replenish_summary.ChoKhoXuLy > 0) or expired_lots or expiring_lots or low_alerts %}
+<div class="row g-3 mb-4">
+    {% if replenish_summary and replenish_summary.ChoKhoXuLy > 0 %}
+    <div class="col-12">
+        <div class="urgent-hero-banner d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="urgent-visual-stamp stamp-danger">
+                    <i class="bi bi-megaphone-fill fs-1 text-warning"></i>
+                    <span style="font-size:0.68rem;">KHẨN CẤP</span>
+                </div>
+                <div>
+                    <div class="badge bg-danger fs-6 mb-1">🚨 YÊU CẦU BỔ SUNG NGUYÊN LIỆU TỪ BẾP</div>
+                    <h3 class="fw-bold text-danger mb-1">
+                        Đang có {{ replenish_summary.ChoKhoXuLy }} phiếu chờ kho xử lý
+                        {% if replenish_summary.KhanCap > 0 %}
+                            — <span class="badge bg-danger fs-5 px-3 py-1">{{ replenish_summary.KhanCap }} PHIẾU KHẨN CẤP!</span>
+                        {% endif %}
+                    </h3>
+                    <div class="fs-6 text-dark">Nhân viên kho cần kiểm tra tồn và xuất ngay theo lô FEFO để bếp không bị gián đoạn phục vụ.</div>
+                </div>
+            </div>
+            <a href="{{ url_for('inventory.kitchen_requests') }}" class="btn btn-danger btn-lg fw-bold px-4 shadow flex-shrink-0">
+                <i class="bi bi-lightning-charge-fill text-warning"></i> XEM &amp; XUẤT KHO CHO BẾP NGAY
+            </a>
+        </div>
     </div>
-    <a href="{{ url_for('inventory.kitchen_requests') }}" class="btn btn-danger btn-sm fw-semibold">
-        <i class="bi bi-box-arrow-up-right"></i> Xem &amp; Xuất kho cho Bếp
-    </a>
-</div>
-{% endif %}
+    {% endif %}
 
-{% if expired_lots or expiring_lots %}
-<div class="alert {{ 'alert-danger' if expired_lots else 'alert-warning' }} border-0 shadow-sm rounded-4 d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div>
-        <i class="bi bi-bell-fill"></i>
-        <strong>Cảnh báo hạn sử dụng kho:</strong>
-        {% if expired_lots %}
-            Có <strong class="text-danger">{{ expired_lots|length }} lô nguyên liệu ĐÃ HẾT HẠN</strong> (bị chặn xuất kho, cần ghi nhận hao hụt ngay).
-        {% endif %}
-        {% if expiring_lots %}
-            Có <strong>{{ expiring_lots|length }} lô sắp hết hạn</strong> trong vòng {{ warn_days }} ngày tới.
-        {% endif %}
+    {% if expired_lots or expiring_lots %}
+    <div class="{{ 'col-lg-6' if low_alerts else 'col-12' }}">
+        <div class="urgent-hero-banner {{ '' if expired_lots else 'warning-mode' }} h-100 d-flex flex-column justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="urgent-visual-stamp {{ 'stamp-expired' if expired_lots else 'stamp-warning' }}">
+                    <i class="bi bi-calendar-x-fill fs-1"></i>
+                    <span style="font-size:0.65rem;">{{ 'HẾT HẠN' if expired_lots else 'SẮP HẾT' }}</span>
+                </div>
+                <div>
+                    <div class="badge {{ 'bg-danger' if expired_lots else 'bg-warning text-dark' }} fs-6 mb-1">
+                        {{ '⛔ CẢNH BÁO KHẨN: ĐÃ HẾT HẠN SỬ DỤNG' if expired_lots else '⚠️ CẢNH BÁO SẮP HẾT HẠN' }}
+                    </div>
+                    <h4 class="fw-bold text-danger mb-1">
+                        {% if expired_lots %}{{ expired_lots|length }} LÔ ĐÃ QUÁ HẠN{% endif %}
+                        {% if expired_lots and expiring_lots %} · {% endif %}
+                        {% if expiring_lots %}{{ expiring_lots|length }} LÔ SẮP HẾT HẠN ({{ warn_days }} NGÀY){% endif %}
+                    </h4>
+                    <div class="small text-dark">Lô quá hạn tự động bị chặn xuất kho, cần lập phiếu hao hụt để loại bỏ khỏi kho ngay.</div>
+                </div>
+            </div>
+            {% if expired_lots %}
+            <a href="{{ url_for('inventory.losses') }}" class="btn btn-danger btn-lg w-100 fw-bold shadow-sm">
+                <i class="bi bi-trash3-fill"></i> XỬ LÝ HAO HỤT QUÁ HẠN NGAY
+            </a>
+            {% endif %}
+        </div>
     </div>
-    {% if expired_lots %}
-    <a href="{{ url_for('inventory.losses') }}" class="btn btn-danger btn-sm"><i class="bi bi-trash3"></i> Xử lý hao hụt quá hạn</a>
+    {% endif %}
+
+    {% if low_alerts %}
+    <div class="{{ 'col-lg-6' if (expired_lots or expiring_lots) else 'col-12' }}">
+        <div class="urgent-hero-banner warning-mode h-100 d-flex flex-column justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="urgent-visual-stamp stamp-warning">
+                    <i class="bi bi-box-seam-fill fs-1"></i>
+                    <span style="font-size:0.65rem;">HẾT HÀNG</span>
+                </div>
+                <div>
+                    <div class="badge bg-danger fs-6 mb-1">📦 CẢNH BÁO HẾT HÀNG / DƯỚI TỒN TỐI THIỂU</div>
+                    <h4 class="fw-bold text-danger mb-1">{{ low_alerts|length }} NGUYÊN LIỆU CẦN NHẬP GẤP!</h4>
+                    <div class="small text-dark">
+                        {% for a in low_alerts[:3] %}
+                            <span class="badge bg-danger me-1 mb-1 fs-6">{{ a.TenNL }}: {{ a.TonHienTai|num }} {{ a.DonViTinh }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <a href="{{ url_for('inventory.imports') }}" class="btn btn-warning btn-lg w-100 fw-bold text-dark shadow-sm">
+                <i class="bi bi-box-arrow-in-down"></i> LẬP PHIẾU NHẬP KHO BỔ SUNG NGAY
+            </a>
+        </div>
+    </div>
     {% endif %}
 </div>
 {% endif %}

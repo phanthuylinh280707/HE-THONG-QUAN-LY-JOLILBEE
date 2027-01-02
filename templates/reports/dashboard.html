@@ -32,6 +32,37 @@
     </div>
 </form>
 
+<!-- BIỂN BÁO KHẨN CẤP CỠ LỚN NGAY ĐẦU DASHBOARD (NẾU CÓ CẢNH BÁO KHO / YÊU CẦU KHẨN) -->
+{% if low_alerts or expiring_lots or (global_alerts and global_alerts.has_alerts) %}
+<div class="urgent-hero-banner mb-4 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <div class="urgent-visual-stamp stamp-danger">
+            <i class="bi bi-exclamation-octagon-fill fs-1 text-warning"></i>
+            <span style="font-size:0.65rem;">CẢNH BÁO</span>
+        </div>
+        <div>
+            <div class="badge bg-danger fs-6 mb-1">🚨 TÌNH TRẠNG KHO &amp; VẬN HÀNH CẦN CHÚ Ý NGAY</div>
+            <h4 class="fw-bold text-danger mb-1">
+                {% if global_alerts and global_alerts.urgent_requests %}{{ global_alerts.urgent_requests|length }} yêu cầu Bếp KHẨN CẤP · {% endif %}
+                {% if global_alerts and global_alerts.expired_lots %}{{ global_alerts.expired_lots|length }} lô ĐÃ HẾT HẠN · {% endif %}
+                {{ low_alerts|length }} nguyên liệu hết/tồn thấp · {{ expiring_lots|length }} lô sắp hết hạn
+            </h4>
+            <div class="small text-dark">Bấm nút bên phải để mở bảng Cảnh báo khẩn cỡ lớn giữa màn hình hoặc đi thẳng tới Kho để xử lý.</div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+        {% if global_alerts and global_alerts.has_alerts %}
+        <button type="button" class="btn btn-danger btn-lg fw-bold shadow" data-bs-toggle="modal" data-bs-target="#jbGlobalUrgentModal">
+            <i class="bi bi-arrows-fullscreen"></i> MỞ CẢNH BÁO GIỮA MÀN HÌNH
+        </button>
+        {% endif %}
+        <a href="{{ url_for('inventory.overview') }}" class="btn btn-warning btn-lg fw-bold text-dark shadow-sm">
+            <i class="bi bi-box-seam-fill"></i> Xử lý Kho ngay
+        </a>
+    </div>
+</div>
+{% endif %}
+
 <!-- KPI Cards -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-lg-3">

@@ -135,6 +135,14 @@
             </ul>
 
             <div class="d-flex align-items-center gap-2">
+                {% if global_alerts and global_alerts.has_alerts %}
+                <button type="button" class="btn btn-sm urgent-nav-bell rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#jbGlobalUrgentModal" title="Mở bảng Cảnh báo khẩn cấp / Hết hàng / Hết hạn">
+                    <i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                    CẢNH BÁO KHẨN
+                    <span class="badge bg-warning text-dark ms-1 fs-6">{{ global_alerts.total_count }}</span>
+                </button>
+                {% endif %}
+
                 <a href="{{ url_for('public.cart_view') }}" class="btn btn-jb-yellow btn-sm position-relative">
                     <i class="bi bi-cart3"></i> Giỏ hàng
                     {% if cart_count > 0 %}
@@ -186,6 +194,169 @@
 
     {% block content %}{% endblock %}
 </main>
+
+{% if global_alerts and global_alerts.has_alerts %}
+<!-- HỘP THOẠI CẢNH BÁO KHẨN CẤP / HẾT HÀNG / HẾT HẠN CỠ LỚN HIỂN THỊ GIỮA MÀN HÌNH -->
+<div class="modal fade no-print" id="jbGlobalUrgentModal" tabindex="-1" aria-labelledby="jbGlobalUrgentLabel" aria-hidden="true" data-alert-sig="{{ global_alerts.signature }}">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content urgent-modal-content">
+            <div class="modal-header urgent-modal-header">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="urgent-visual-stamp stamp-danger" style="width:68px;height:68px;">
+                        <i class="bi bi-exclamation-octagon-fill fs-1 text-warning"></i>
+                    </div>
+                    <div>
+                        <div class="badge bg-warning text-dark fw-bold fs-6 mb-1">🚨 THÔNG BÁO ƯU TIÊN CAO NHẤT — CẦN XỬ LÝ NGAY</div>
+                        <h3 class="modal-title fw-bold mb-0" id="jbGlobalUrgentLabel">
+                            CÓ {{ global_alerts.total_count }} CẢNH BÁO KHẨN CẤP / HẾT HÀNG / HẾT HẠN!
+                        </h3>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white fs-5" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4 bg-light">
+                <div class="row g-4">
+                    {% if global_alerts.urgent_requests %}
+                    <div class="col-12">
+                        <div class="urgent-hero-banner">
+                            <div class="d-flex flex-column flex-md-row align-items-start align-items-md-center gap-3 mb-3">
+                                <div class="urgent-visual-stamp stamp-danger">
+                                    <i class="bi bi-megaphone-fill fs-1 text-warning"></i>
+                                    <span style="font-size:0.68rem;">KHẨN CẤP</span>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <h4 class="fw-bold text-danger mb-1">
+                                        🚨 {{ global_alerts.urgent_requests|length }} YÊU CẦU BỔ SUNG NGUYÊN LIỆU KHẨN CẤP TỪ BẾP
+                                    </h4>
+                                    <div class="fs-6 text-dark">Bộ phận Bếp đang cần xuất gấp nguyên liệu để không gián đoạn chế biến đơn hàng!</div>
+                                </div>
+                                <a href="{{ url_for('inventory.kitchen_requests') if current_user.TenChucVu in [ROLE_WAREHOUSE, ROLE_MANAGER] else url_for('order.kitchen_requests') }}" class="btn btn-danger btn-lg fw-bold px-4 shadow">
+                                    <i class="bi bi-lightning-charge-fill text-warning"></i> XỬ LÝ NGAY
+                                </a>
+                            </div>
+                            <div class="row g-2">
+                                {% for req in global_alerts.urgent_requests[:4] %}
+                                <div class="col-md-6">
+                                    <div class="bg-white border border-danger border-2 rounded-3 p-3 d-flex justify-content-between align-items-center shadow-sm">
+                                        <div>
+                                            <span class="badge bg-danger fs-6 me-1">Phiếu #{{ req.MaYeuCau }}</span>
+                                            <strong class="fs-5 text-dark">{{ req.TenNL }}</strong>
+                                            <div class="small text-muted mt-1">
+                                                Bếp gửi: <strong>{{ req.NhanVienBep }}</strong>{% if req.TenSP %} · Món: <strong class="text-danger">{{ req.TenSP }}</strong>{% endif %}
+                                            </div>
+                                        </div>
+                                        <div class="text-end">
+                                            <div class="fs-4 fw-bold text-danger">{{ req.SoLuongYeuCau|num }} {{ req.DonViTinh }}</div>
+                                            <span class="badge bg-warning text-dark">{{ req.TrangThai }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if global_alerts.expired_lots or global_alerts.expiring_lots %}
+                    <div class="col-lg-6">
+                        <div class="urgent-big-card p-3 p-md-4 h-100 d-flex flex-column">
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                <div class="urgent-visual-stamp stamp-expired">
+                                    <i class="bi bi-calendar-x-fill fs-1"></i>
+                                    <span style="font-size:0.65rem;">HẾT HẠN</span>
+                                </div>
+                                <div>
+                                    <div class="badge bg-danger fs-6 mb-1">⛔ CẢNH BÁO HẠN SỬ DỤNG</div>
+                                    <h4 class="fw-bold text-danger mb-0">
+                                        {{ global_alerts.expired_lots|length }} LÔ ĐÃ HẾT HẠN · {{ global_alerts.expiring_lots|length }} LÔ SẮP HẾT
+                                    </h4>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mb-3 flex-grow-1">
+                                {% for ex in global_alerts.expired_lots[:4] %}
+                                <div class="p-3 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-bold fs-6 text-danger">⛔ Lô #{{ ex.MaLo }} — {{ ex.TenNL }}</div>
+                                        <div class="small text-dark">HSD: <strong>{{ ex.HanSuDung|d }}</strong> · Tồn quá hạn: <strong>{{ ex.ConLai|num }} {{ ex.DonViTinh }}</strong></div>
+                                    </div>
+                                    <span class="badge bg-danger fs-6 px-3 py-2">QUÁ {{ ex.SoNgayQuaHan }} NGÀY</span>
+                                </div>
+                                {% endfor %}
+                                {% for soon in global_alerts.expiring_lots[:3] %}
+                                <div class="p-3 rounded-3 bg-warning bg-opacity-25 border border-warning d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-bold fs-6 text-dark">⚠️ Lô #{{ soon.MaLo }} — {{ soon.TenNL }}</div>
+                                        <div class="small text-dark">HSD: <strong>{{ soon.HanSuDung|d }}</strong> · Còn lại: <strong>{{ soon.ConLai|num }} {{ soon.DonViTinh }}</strong></div>
+                                    </div>
+                                    <span class="badge bg-warning text-dark fs-6 px-3 py-2">CÒN {{ soon.SoNgayConLai }} NGÀY</span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% if current_user.TenChucVu in [ROLE_WAREHOUSE, ROLE_MANAGER] %}
+                            <a href="{{ url_for('inventory.losses') if global_alerts.expired_lots else url_for('inventory.overview') }}" class="btn btn-danger btn-lg w-100 fw-bold">
+                                <i class="bi bi-trash3-fill"></i> XỬ LÝ LÔ HẾT HẠN / HAO HỤT NGAY
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if global_alerts.low_stock %}
+                    <div class="{{ 'col-lg-6' if (global_alerts.expired_lots or global_alerts.expiring_lots) else 'col-12' }}">
+                        <div class="urgent-big-card card-warn p-3 p-md-4 h-100 d-flex flex-column">
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                <div class="urgent-visual-stamp stamp-warning">
+                                    <i class="bi bi-box-seam-fill fs-1"></i>
+                                    <span style="font-size:0.65rem;">HẾT HÀNG</span>
+                                </div>
+                                <div>
+                                    <div class="badge bg-warning text-dark fs-6 mb-1">📦 CẢNH BÁO TỒN KHO NGUY CẤP</div>
+                                    <h4 class="fw-bold text-danger mb-0">
+                                        {{ global_alerts.low_stock|length }} NGUYÊN LIỆU HẾT HÀNG / DƯỚI TỒN TỐI THIỂU
+                                    </h4>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-column gap-2 mb-3 flex-grow-1">
+                                {% for ls in global_alerts.low_stock[:5] %}
+                                <div class="p-3 rounded-3 {{ 'bg-danger bg-opacity-10 border-danger' if ls.TonHienTai <= 0 else 'bg-warning bg-opacity-10 border-warning' }} border d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-bold fs-6 text-dark">{{ ls.TenNL }}</div>
+                                        <div class="small text-muted">Định mức tối thiểu: <strong>{{ ls.TonToiThieu|num }} {{ ls.DonViTinh }}</strong></div>
+                                    </div>
+                                    <div class="text-end">
+                                        {% if ls.TonHienTai <= 0 %}
+                                            <span class="badge bg-danger fs-6 px-3 py-2">⛔ HẾT SẠCH HÀNG (0)</span>
+                                        {% else %}
+                                            <span class="badge bg-warning text-dark fs-6 px-3 py-2">CÒN {{ ls.TonHienTai|num }} {{ ls.DonViTinh }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% if current_user.TenChucVu in [ROLE_WAREHOUSE, ROLE_MANAGER] %}
+                            <a href="{{ url_for('inventory.overview') }}" class="btn btn-warning btn-lg w-100 fw-bold text-dark">
+                                <i class="bi bi-box-arrow-in-down"></i> MỞ TỔN KHO &amp; NHẬP BỔ SUNG NGAY
+                            </a>
+                            {% else %}
+                            <a href="{{ url_for('order.kitchen_requests') }}" class="btn btn-warning btn-lg w-100 fw-bold text-dark">
+                                <i class="bi bi-megaphone-fill"></i> BÁO KHO BỔ SUNG NGAY
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer bg-white d-flex justify-content-between">
+                <span class="small text-muted"><i class="bi bi-info-circle"></i> Bạn có thể bấm nút <strong>CẢNH BÁO KHẨN</strong> trên thanh menu đỏ để mở lại bảng này bất cứ lúc nào.</span>
+                <button type="button" id="btnAckGlobalUrgent" class="btn btn-dark btn-lg px-4 fw-bold" data-bs-dismiss="modal">
+                    <i class="bi bi-check2-circle"></i> Đã nắm thông tin — Đóng tạm
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <footer class="footer-jb py-4 mt-5 no-print">
     <div class="container">
@@ -349,6 +520,22 @@
             sendQuestion(chip.getAttribute("data-chat-q") || chip.textContent);
         });
     });
+
+    // Tự động mở hộp thoại Cảnh báo khẩn cấp cỡ lớn giữa màn hình khi có cảnh báo mới
+    const urgentModalEl = document.getElementById("jbGlobalUrgentModal");
+    if (urgentModalEl && window.bootstrap) {
+        const sig = urgentModalEl.getAttribute("data-alert-sig") || "";
+        const ackKey = "jb_urgent_ack_sig";
+        let prevSig = "";
+        try { prevSig = sessionStorage.getItem(ackKey) || ""; } catch (_e) {}
+        if (sig && sig !== prevSig) {
+            const modalObj = new bootstrap.Modal(urgentModalEl);
+            setTimeout(() => modalObj.show(), 250);
+        }
+        urgentModalEl.addEventListener("hidden.bs.modal", () => {
+            try { if (sig) sessionStorage.setItem(ackKey, sig); } catch (_e) {}
+        });
+    }
 })();
 </script>
 {% block extra_js %}{% endblock %}

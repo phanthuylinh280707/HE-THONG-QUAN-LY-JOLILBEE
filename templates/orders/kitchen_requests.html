@@ -12,6 +12,27 @@
     </div>
 </div>
 
+<!-- BIỂN BÁO CỠ LỚN CHO BẾP KHI CÓ PHIẾU KHẨN HOẶC HÀNG ĐÃ XUẤT CHỜ BẾP XÁC NHẬN -->
+{% if summary.KhanCap > 0 or summary.ChoBepXacNhan > 0 %}
+<div class="urgent-hero-banner mb-4 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <div class="urgent-visual-stamp stamp-danger">
+            <i class="bi bi-bell-fill fs-1 text-warning"></i>
+            <span style="font-size:0.68rem;">CHÚ Ý</span>
+        </div>
+        <div>
+            <div class="badge bg-danger fs-6 mb-1">🚨 THÔNG BÁO BẾP ↔ KHO</div>
+            <h4 class="fw-bold text-danger mb-1">
+                {% if summary.KhanCap > 0 %}{{ summary.KhanCap }} PHIẾU KHẨN CẤP đang chờ Kho xuất{% endif %}
+                {% if summary.KhanCap > 0 and summary.ChoBepXacNhan > 0 %} · {% endif %}
+                {% if summary.ChoBepXacNhan > 0 %}{{ summary.ChoBepXacNhan }} PHIẾU KHO ĐÃ XUẤT — BẾP CẦN XÁC NHẬN NHẬN ĐỦ!{% endif %}
+            </h4>
+            <div class="small text-dark">Theo dõi ngay bảng bên dưới để xác nhận ngay khi nhận nguyên liệu từ nhân viên kho.</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Thống kê nhanh chu trình -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">

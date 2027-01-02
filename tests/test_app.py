@@ -1678,6 +1678,69 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertIn("TET2027", cart_html)
         self.assertNotIn("EXPIRED2026", cart_html)
 
+    @patch("models.report_model.get_best_sellers", return_value=[])
+    @patch("models.menu_model.list_invoice_promotions", return_value=[])
+    @patch("models.menu_model.list_promotions", return_value=[])
+    @patch("models.menu_model.list_combos", return_value=[])
+    @patch("models.menu_model.list_products", return_value=[])
+    @patch("models.menu_model.list_categories", return_value=[])
+    @patch(
+        "models.inventory_model.get_global_urgent_alerts",
+        return_value={
+            "has_alerts": True,
+            "total_count": 3,
+            "urgent_requests": [
+                {
+                    "MaYeuCau": 12,
+                    "TenNL": "Thịt gà tươi",
+                    "SoLuongYeuCau": 10,
+                    "DonViTinh": "kg",
+                    "NhanVienBep": "Võ Minh Tuấn",
+                    "TenSP": "Gà giòn vui vẻ",
+                    "TrangThai": "Chờ kho xử lý",
+                }
+            ],
+            "pending_requests_count": 1,
+            "expired_lots": [
+                {"MaLo": 5, "TenNL": "Bột chiên giòn", "HanSuDung": date(2026, 12, 20), "ConLai": 4, "DonViTinh": "kg", "SoNgayQuaHan": 12}
+            ],
+            "expiring_lots": [],
+            "low_stock": [
+                {"TenNL": "Dầu ăn thực vật", "TonToiThieu": 20, "TonHienTai": 0, "DonViTinh": "lít"}
+            ],
+            "out_of_stock": [
+                {"TenNL": "Dầu ăn thực vật", "TonToiThieu": 20, "TonHienTai": 0, "DonViTinh": "lít"}
+            ],
+            "signature": "u:1:12|ex:1:5|soon:0|low:1",
+        },
+    )
+    def test_global_center_screen_urgent_alert_modal_visibility(self, *_mocks) -> None:
+        alert_app = create_app(
+            {"TESTING": True, "CSRF_ENABLED": False, "SECRET_KEY": "alert-secret", "ENABLE_GLOBAL_ALERTS_IN_TEST": True}
+        )
+        client = alert_app.test_client()
+
+        # Khách vãng lai KHÔNG thấy modal cảnh báo kho nội bộ
+        anon_html = client.get("/").get_data(as_text=True)
+        self.assertNotIn('id="jbGlobalUrgentModal"', anon_html)
+
+        # Nhân viên kho / Quản lý thấy hộp thoại cảnh báo khẩn cấp cỡ lớn giữa màn hình
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "MaNhanVien": 8,
+                "HoTen": "Bùi Thị Thu",
+                "TenDangNhap": "nv08",
+                "MaChucVu": 5,
+                "TenChucVu": ROLE_WAREHOUSE,
+                "MoTaQuyen": "",
+            }
+        wh_html = client.get("/").get_data(as_text=True)
+        self.assertIn('id="jbGlobalUrgentModal"', wh_html)
+        self.assertIn("CẢNH BÁO KHẨN CẤP", wh_html)
+        self.assertIn("Thịt gà tươi", wh_html)
+        self.assertIn("Bột chiên giòn", wh_html)
+        self.assertIn("HẾT SẠCH HÀNG", wh_html)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -521,6 +521,132 @@ main {
     border-color: var(--jb-red);
 }
 
+/* ============================================================================
+   HỆ THỐNG CẢNH BÁO KHẨN CẤP / HẾT HÀNG / HẾT HẠN CỠ LỚN NỔI BẬT GIỮA MÀN HÌNH
+   ============================================================================ */
+@keyframes urgentPulse {
+    0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+    }
+    50% {
+        transform: scale(1.035);
+        box-shadow: 0 0 0 12px rgba(220, 38, 38, 0);
+    }
+}
+
+@keyframes urgentBorderGlow {
+    0%, 100% {
+        box-shadow: 0 16px 48px rgba(185, 28, 28, 0.45), 0 0 0 4px rgba(255, 199, 44, 0.85);
+    }
+    50% {
+        box-shadow: 0 20px 56px rgba(220, 38, 38, 0.65), 0 0 0 8px rgba(220, 38, 38, 0.45);
+    }
+}
+
+.urgent-nav-bell {
+    background: linear-gradient(90deg, #dc2626 0%, #b91c1c 100%);
+    color: #fff !important;
+    border: 2px solid #ffc72c !important;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    animation: urgentPulse 1.8s infinite;
+}
+
+.urgent-modal-content {
+    border: 4px solid #dc2626 !important;
+    border-radius: 1.5rem !important;
+    overflow: hidden;
+    animation: urgentBorderGlow 2.2s infinite;
+}
+
+.urgent-modal-header {
+    background: linear-gradient(95deg, #7f1d1d 0%, #dc2626 55%, #b91c1c 100%);
+    color: #fff;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 4px solid #ffc72c;
+}
+
+.urgent-hero-banner {
+    border: 3px solid #dc2626;
+    border-radius: 1.35rem;
+    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 55%, #fef3c7 100%);
+    box-shadow: 0 12px 32px rgba(220, 38, 38, 0.22);
+    padding: 1.35rem 1.5rem;
+}
+
+.urgent-hero-banner.warning-mode {
+    border-color: #d97706;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 65%, #ffedd5 100%);
+    box-shadow: 0 12px 28px rgba(217, 119, 6, 0.22);
+}
+
+.urgent-visual-stamp {
+    width: 84px;
+    height: 84px;
+    border-radius: 1.2rem;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-weight: 900;
+    text-align: center;
+    line-height: 1.05;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+
+.urgent-visual-stamp.stamp-danger {
+    background: linear-gradient(145deg, #dc2626, #991b1b);
+    color: #fff;
+    border: 3px solid #ffc72c;
+    animation: urgentPulse 2s infinite;
+}
+
+.urgent-visual-stamp.stamp-warning {
+    background: linear-gradient(145deg, #f59e0b, #b45309);
+    color: #fff;
+    border: 3px solid #fef08a;
+}
+
+.urgent-visual-stamp.stamp-expired {
+    background: linear-gradient(145deg, #7f1d1d, #dc2626);
+    color: #fef08a;
+    border: 3px dashed #fde047;
+    animation: urgentPulse 2.1s infinite;
+}
+
+.urgent-big-card {
+    border: 2.5px solid #dc2626;
+    border-radius: 1.15rem;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(220, 38, 38, 0.14);
+}
+
+.urgent-big-card.card-warn {
+    border-color: #d97706;
+    box-shadow: 0 8px 22px rgba(217, 119, 6, 0.14);
+}
+
+.urgent-count-pill {
+    font-size: 1.9rem;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.alert-danger {
+    border-left: 6px solid #dc2626;
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .urgent-nav-bell,
+    .urgent-modal-content,
+    .urgent-visual-stamp {
+        animation: none !important;
+    }
+}
+
 @media print {
     .no-print,
     .navbar,
@@ -529,7 +655,9 @@ main {
     .tet-ribbon,
     .tet-petals-layer,
     .jb-chat-launcher,
-    .jb-chat-window {
+    .jb-chat-window,
+    .urgent-nav-bell,
+    #jbGlobalUrgentModal {
         display: none !important;
     }
     body {

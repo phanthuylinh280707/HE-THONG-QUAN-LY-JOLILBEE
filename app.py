@@ -15,6 +15,7 @@ from config import (
     ROLE_SERVER,
     ROLE_WAREHOUSE,
 )
+from models import inventory_model
 from models.billing_model import compute_vat_breakdown
 from routes.admin_routes import admin_bp
 from routes.auth_routes import auth_bp
@@ -61,9 +62,32 @@ def create_app(test_config: dict | None = None) -> Flask:
     def _inject_globals():
         cart = session.get("cart") or []
         cart_count = sum(int(i.get("SoLuong", 0)) for i in cart) if isinstance(cart, list) else 0
+        user = current_user()
+        global_alerts = {
+            "has_alerts": False,
+            "total_count": 0,
+            "urgent_requests": [],
+            "pending_requests_count": 0,
+            "expired_lots": [],
+            "expiring_lots": [],
+            "low_stock": [],
+            "out_of_stock": [],
+            "signature": "",
+        }
+        should_load_alerts = (
+            user
+            and user.get("TenChucVu") in (ROLE_MANAGER, ROLE_WAREHOUSE, ROLE_KITCHEN)
+            and (not app.config.get("TESTING") or app.config.get("ENABLE_GLOBAL_ALERTS_IN_TEST"))
+        )
+        if should_load_alerts:
+            try:
+                global_alerts = inventory_model.get_global_urgent_alerts(warn_days=3)
+            except Exception:
+                pass
         return {
-            "current_user": current_user(),
+            "current_user": user,
             "cart_count": cart_count,
+            "global_alerts": global_alerts,
             "csrf_token": get_csrf_token,
             "vat_breakdown": compute_vat_breakdown,
             "STORE_NAME": app.config["STORE_NAME"],

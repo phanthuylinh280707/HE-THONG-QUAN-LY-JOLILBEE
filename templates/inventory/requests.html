@@ -15,6 +15,29 @@
     </div>
 </div>
 
+<!-- BIỂN BÁO KHẨN CẤP CỠ LỚN NỔI BẬT NGAY ĐẦU TRANG -->
+{% if summary.KhanCap > 0 or summary.ChoKhoXuLy > 0 %}
+<div class="urgent-hero-banner mb-4 d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <div class="urgent-visual-stamp stamp-danger">
+            <i class="bi bi-exclamation-octagon-fill fs-1 text-warning"></i>
+            <span style="font-size:0.68rem;">KHẨN CẤP</span>
+        </div>
+        <div>
+            <div class="badge bg-danger fs-6 mb-1">🚨 BẾP ĐANG BÁO HẾT NGUYÊN LIỆU — ƯU TIÊN XỬ LÝ NGAY</div>
+            <h3 class="fw-bold text-danger mb-1">
+                {{ summary.ChoKhoXuLy }} phiếu chờ xuất kho
+                {% if summary.KhanCap > 0 %} · <span class="badge bg-danger fs-5 px-3">{{ summary.KhanCap }} PHIẾU KHẨN CẤP</span>{% endif %}
+            </h3>
+            <div class="fs-6 text-dark">Hãy kiểm tra các thẻ viền đỏ nổi bật ngay bên dưới và bấm <strong>Xuất ngay</strong> (tự động lấy lô FEFO).</div>
+        </div>
+    </div>
+    <a href="{{ url_for('inventory.kitchen_requests', status='Chờ kho xử lý') }}" class="btn btn-danger btn-lg fw-bold px-4 shadow">
+        <i class="bi bi-funnel-fill"></i> LỌC PHIẾU CHỜ XỬ LÝ
+    </a>
+</div>
+{% endif %}
+
 <!-- KPI tổng hợp -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
@@ -56,13 +79,16 @@
     {% for r in requests_list %}
     {% set nl_lots = lots_by_nl.get(r.MaNL, []) %}
     {% set has_enough = r.TonKhoHienTai >= r.SoLuongYeuCau %}
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden {{ 'border border-danger' if r.TrangThai == 'Chờ kho xử lý' and r.MucDoUuTien == 'Khẩn cấp' else '' }}">
-        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    {% set is_urgent_open = (r.TrangThai in ['Chờ kho xử lý', 'Đang chuẩn bị xuất', 'Chờ nhập hàng NCC'] and r.MucDoUuTien == 'Khẩn cấp') %}
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden {{ 'urgent-big-card' if is_urgent_open else '' }}">
+        <div class="card-header {{ 'bg-danger text-white' if is_urgent_open else 'bg-white' }} d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
             <div>
-                <span class="fw-bold text-danger fs-6">Phiếu #{{ r.MaYeuCau }}</span>
-                <span class="badge bg-{{ r.MucDoUuTien|badge }} ms-1">{{ r.MucDoUuTien }}</span>
-                <span class="badge bg-{{ r.TrangThai|badge }} ms-1">{{ r.TrangThai }}</span>
-                <span class="text-muted small ms-2"><i class="bi bi-clock"></i> {{ r.ThoiGianYeuCau|dt }} · Bếp gửi: <strong>{{ r.NhanVienBep }}</strong></span>
+                <span class="fw-bold {{ 'text-warning fs-4' if is_urgent_open else 'text-danger fs-6' }}">
+                    {% if is_urgent_open %}🚨 {% endif %}Phiếu #{{ r.MaYeuCau }}
+                </span>
+                <span class="badge {{ 'bg-warning text-dark fs-6 px-3 py-1' if is_urgent_open else ('bg-' ~ (r.MucDoUuTien|badge)) }} ms-1">{{ r.MucDoUuTien|upper if is_urgent_open else r.MucDoUuTien }}</span>
+                <span class="badge bg-{{ r.TrangThai|badge }} {{ 'fs-6 px-2 py-1' if is_urgent_open else '' }} ms-1">{{ r.TrangThai }}</span>
+                <span class="{{ 'text-white-50' if is_urgent_open else 'text-muted' }} small ms-2"><i class="bi bi-clock"></i> {{ r.ThoiGianYeuCau|dt }} · Bếp gửi: <strong class="{{ 'text-white' if is_urgent_open else '' }}">{{ r.NhanVienBep }}</strong></span>
             </div>
             <div>
                 {% if r.MaPhieuXuat %}
