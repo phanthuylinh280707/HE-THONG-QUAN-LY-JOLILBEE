@@ -172,14 +172,14 @@
 
                         {% if invoice_promos %}
                         <div class="mb-2">
-                            <div class="small fw-semibold text-danger mb-1"><i class="bi bi-gift-fill text-warning"></i> Danh sách mã hiện có (mã hết hạn tự động khóa):</div>
+                            <div class="small fw-semibold text-danger mb-1"><i class="bi bi-gift-fill text-warning"></i> Mã khuyến mãi đang mở (bấm 1 chạm để áp dụng):</div>
                             <div class="d-flex flex-column gap-2" id="cartVoucherCards">
                                 {% for km in invoice_promos %}
-                                <div class="tet-voucher-card p-2 rounded-3 bg-white border {% if km.AutoLocked %}tet-voucher-locked{% elif km.Eligible %}border-danger{% else %}border-warning{% endif %}">
+                                <div class="tet-voucher-card p-2 rounded-3 bg-white border {% if km.Eligible %}border-danger{% else %}border-warning{% endif %}">
                                     <div class="d-flex justify-content-between align-items-start gap-2">
                                         <div>
                                             <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
-                                                <span class="badge {% if km.AutoLocked %}bg-secondary{% else %}bg-danger text-warning{% endif %} fw-bold">{{ km.MaCode }}</span>
+                                                <span class="badge bg-danger text-warning fw-bold">{{ km.MaCode }}</span>
                                                 <span class="fw-semibold small text-dark">{{ km.TenKM }}</span>
                                             </div>
                                             <div class="small text-muted">
@@ -191,10 +191,8 @@
                                                 · Đơn từ <strong>{{ (km.GiaTriDonToiThieu or 0)|vnd }}</strong>
                                                 · HSD: <strong>{{ km.NgayKetThuc|d }}</strong>
                                             </div>
-                                            <div class="small mt-1 {% if km.AutoLocked %}text-secondary{% elif km.Eligible %}text-success fw-semibold{% else %}text-warning-emphasis{% endif %}">
-                                                {% if km.AutoLocked %}
-                                                    <i class="bi bi-lock-fill"></i> Đã hết hạn — Hệ thống tự động khóa
-                                                {% elif km.Eligible %}
+                                            <div class="small mt-1 {% if km.Eligible %}text-success fw-semibold{% else %}text-warning-emphasis{% endif %}">
+                                                {% if km.Eligible %}
                                                     <i class="bi bi-check-circle-fill"></i> Giảm ước tính: <strong>-{{ km.EstimatedDiscount|vnd }}</strong>
                                                     {% if km.DaysLeft is not none and km.DaysLeft >= 0 %}<span class="text-muted">(còn {{ km.DaysLeft }} ngày)</span>{% endif %}
                                                 {% else %}
@@ -203,9 +201,7 @@
                                             </div>
                                         </div>
                                         <div class="flex-shrink-0">
-                                            {% if km.AutoLocked %}
-                                                <button type="button" class="btn btn-secondary btn-sm py-1 px-2" disabled><i class="bi bi-lock-fill"></i> Đã khóa</button>
-                                            {% elif km.Eligible %}
+                                            {% if km.Eligible %}
                                                 <button type="button" class="btn btn-jb btn-sm py-1 px-2 cart-pick-voucher" data-code="{{ km.MaCode }}" data-id="{{ km.MaKM }}">
                                                     Áp dụng
                                                 </button>

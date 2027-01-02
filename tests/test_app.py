@@ -1628,6 +1628,56 @@ class JollibeeWebTests(unittest.TestCase):
         self.assertEqual(comp[3]["XuHuong"], "flat")
         self.assertEqual(comp[3]["TyLeTangTruongPct"], 0.0)
 
+    @patch("models.report_model.get_best_sellers", return_value=[])
+    @patch("models.table_model.list_tables", return_value=[])
+    @patch("models.menu_model.list_promotions", return_value=[])
+    @patch("models.menu_model.list_combos", return_value=[])
+    @patch("models.menu_model.list_products", return_value=[])
+    @patch("models.menu_model.list_categories", return_value=[])
+    @patch(
+        "models.menu_model.list_invoice_promotions",
+        return_value=[
+            {
+                "MaKM": 6,
+                "MaCode": "TET2027",
+                "TenKM": "Tết 2027 - Giảm 20%",
+                "MucUuDai": 20,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 150000,
+                "GiamToiDa": 60000,
+                "NgayBatDau": date(2027, 1, 1),
+                "NgayKetThuc": date(2027, 12, 31),
+                "TrangThai": "Đang diễn ra",
+            },
+            {
+                "MaKM": 1,
+                "MaCode": "EXPIRED2026",
+                "TenKM": "Mã đã hết hạn cũ",
+                "MucUuDai": 15,
+                "DonViUuDai": "%",
+                "GiaTriDonToiThieu": 100000,
+                "GiamToiDa": 50000,
+                "NgayBatDau": date(2026, 1, 1),
+                "NgayKetThuc": date(2026, 12, 31),
+                "TrangThai": "Đã kết thúc",
+            },
+        ],
+    )
+    def test_expired_locked_promos_hidden_on_customer_pages(self, *_mocks) -> None:
+        # Trang chủ chỉ hiển thị TET2027, ẩn hoàn toàn EXPIRED2026
+        home_html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("TET2027", home_html)
+        self.assertNotIn("EXPIRED2026", home_html)
+
+        # Giỏ hàng cũng chỉ hiển thị TET2027, ẩn hoàn toàn EXPIRED2026
+        with self.client.session_transaction() as sess:
+            sess["cart"] = [
+                {"Key": "sp:1:", "Kind": "product", "MaSP": 1, "MaCombo": None, "TenMon": "Gà giòn", "DonGia": 200000, "SoLuong": 1, "GhiChuMon": ""}
+            ]
+        cart_html = self.client.get("/cart").get_data(as_text=True)
+        self.assertIn("TET2027", cart_html)
+        self.assertNotIn("EXPIRED2026", cart_html)
+
 
 if __name__ == "__main__":
     unittest.main()

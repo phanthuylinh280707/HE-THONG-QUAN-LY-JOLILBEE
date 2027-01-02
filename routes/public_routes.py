@@ -75,7 +75,10 @@ def home():
         products = all_active_products[:8]
         combos = menu_model.list_combos(only_active=True)[:6]
         promotions = menu_model.list_promotions(only_active=True)
-        tet_vouchers = evaluate_invoice_promotions(menu_model.list_invoice_promotions(), 10**9)
+        tet_vouchers = [
+            p for p in evaluate_invoice_promotions(menu_model.list_invoice_promotions(), 10**9)
+            if not p["AutoLocked"]
+        ]
         best_sellers = report_model.get_best_sellers(limit=4, only_active=True)
     except AppDBError as exc:
         flash(exc.message, "danger")
@@ -169,7 +172,10 @@ def cart_view():
     total_qty, total_amt = _cart_totals(cart)
     try:
         raw_promos = menu_model.list_invoice_promotions()
-        invoice_promos = evaluate_invoice_promotions(raw_promos, total_amt)
+        invoice_promos = [
+            p for p in evaluate_invoice_promotions(raw_promos, total_amt)
+            if not p["AutoLocked"]
+        ]
     except AppDBError:
         invoice_promos = []
     try:
@@ -590,7 +596,10 @@ def order_payment(order_id: int):
 
     try:
         raw_promos = menu_model.list_invoice_promotions()
-        invoice_promos = evaluate_invoice_promotions(raw_promos, subtotal)
+        invoice_promos = [
+            p for p in evaluate_invoice_promotions(raw_promos, subtotal)
+            if not p["AutoLocked"]
+        ]
     except AppDBError:
         invoice_promos = []
 

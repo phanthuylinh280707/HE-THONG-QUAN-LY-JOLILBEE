@@ -170,9 +170,7 @@
                         {% if invoice_promos %}
                         <div class="d-flex flex-wrap gap-1 mb-2">
                             {% for km in invoice_promos %}
-                            {% if km.AutoLocked %}
-                            <span class="badge bg-secondary py-1 px-2" title="Đã hết hạn — Tự động khóa"><i class="bi bi-lock-fill"></i> {{ km.MaCode }} (Hết hạn)</span>
-                            {% elif km.Eligible %}
+                            {% if km.Eligible %}
                             <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 checkout-pick-voucher fw-semibold" data-code="{{ km.MaCode }}" data-id="{{ km.MaKM }}" title="{{ km.TenKM }} — Giảm {{ km.EstimatedDiscount|vnd }}">
                                 <i class="bi bi-gift-fill text-warning"></i> {{ km.MaCode }} (-{{ km.EstimatedDiscount|vnd }})
                             </button>
